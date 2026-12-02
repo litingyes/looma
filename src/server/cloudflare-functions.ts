@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { serverRequestContext } from "./context";
 import {
   ensureVault,
   getCloudflareAccessToken,
@@ -19,7 +20,8 @@ export const getCloudflareConnection = createServerFn({ method: "GET" }).handler
     accounts: CloudflareAccount[];
     error?: string;
   }> => {
-    const selection = await readSelection();
+    const ctx = serverRequestContext();
+    const selection = await readSelection(ctx);
     const configured = Boolean(
       process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET && process.env.BETTER_AUTH_SECRET,
     );
@@ -37,7 +39,7 @@ export const getCloudflareConnection = createServerFn({ method: "GET" }).handler
     }
 
     try {
-      const token = await getCloudflareAccessToken();
+      const token = await getCloudflareAccessToken(ctx);
       if (!token) {
         return {
           configured: true,
@@ -75,7 +77,8 @@ export const getCloudflareConnection = createServerFn({ method: "GET" }).handler
 export const selectCloudflareAccount = createServerFn({ method: "POST" })
   .validator((data: { accountId: string; accountName?: string }) => data)
   .handler(async ({ data }) => {
-    const plane = await prepareDataPlane(data.accountId);
+    const ctx = serverRequestContext();
+    const plane = await prepareDataPlane(ctx, data.accountId);
     try {
       await ensureVault(plane, "vault_default");
     } catch (error) {

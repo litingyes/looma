@@ -1,10 +1,6 @@
-import {
-  appendResponseHeader,
-  getCookie,
-  getRequest,
-  setCookie,
-} from "@tanstack/react-start/server";
+import { setCookie } from "@tanstack/react-start/server";
 import { createAuth } from "./auth";
+import { readCookie, type RequestContext } from "./context";
 
 const API_BASE = "https://api.cloudflare.com/client/v4";
 const SELECTION_COOKIE = "looma_cf";
@@ -72,8 +68,8 @@ async function decryptSelection(value: string): Promise<CloudflareSelection | nu
   }
 }
 
-export async function readSelection(): Promise<CloudflareSelection | null> {
-  const value = getCookie(SELECTION_COOKIE);
+export async function readSelection(ctx: RequestContext): Promise<CloudflareSelection | null> {
+  const value = readCookie(ctx.headers, SELECTION_COOKIE);
   return value ? decryptSelection(value) : null;
 }
 
@@ -98,19 +94,18 @@ export async function clearSelection() {
   });
 }
 
-export async function getCloudflareAccessToken(): Promise<string | null> {
+export async function getCloudflareAccessToken(ctx: RequestContext): Promise<string | null> {
   if (!envValue("BETTER_AUTH_SECRET") || !envValue("CLOUDFLARE_OAUTH_CLIENT_SECRET")) return null;
 
-  const request = getRequest();
   const auth = createAuth();
   const response = await auth.api.getAccessToken({
     body: { useAccountCookie: true },
-    headers: request.headers,
+    headers: ctx.headers,
     asResponse: true,
   });
 
   for (const cookie of response.headers.getSetCookie?.() ?? []) {
-    appendResponseHeader("set-cookie", cookie);
+    ctx.appendSetCookie(cookie);
   }
 
   if (!response.ok) return null;
@@ -212,9 +207,9 @@ export class CloudflareDataPlane {
   }
 }
 
-export async function getDataPlane(): Promise<CloudflareDataPlane | null> {
-  const token = await getCloudflareAccessToken();
-  const selection = await readSelection();
+export async function getDataPlane(ctx: RequestContext): Promise<CloudflareDataPlane | null> {
+  const token = await getCloudflareAccessToken(ctx);
+  const selection = await readSelection(ctx);
   if (!token || !selection) return null;
 
   const expectedAccount = envValue("CLOUDFLARE_ACCOUNT_ID");
@@ -235,8 +230,11 @@ export async function getDataPlane(): Promise<CloudflareDataPlane | null> {
   );
 }
 
-export async function prepareDataPlane(accountId: string): Promise<CloudflareDataPlane> {
-  const token = await getCloudflareAccessToken();
+export async function prepareDataPlane(
+  ctx: RequestContext,
+  accountId: string,
+): Promise<CloudflareDataPlane> {
+  const token = await getCloudflareAccessToken(ctx);
   if (!token) throw new Error("No Cloudflare access token. Complete OAuth login first.");
 
   const databaseId = envValue("D1_DATABASE_ID");

@@ -10,6 +10,15 @@ export interface AuthEnv {
   DEMO_MODE: boolean;
 }
 
+export interface SessionUser {
+  user: {
+    id: string;
+    name?: string | null;
+    email?: string | null;
+  };
+  demo: boolean;
+}
+
 export function getAuthEnv(): AuthEnv {
   return {
     APP_ORIGIN: process.env.APP_ORIGIN ?? "http://localhost:3000",
@@ -64,20 +73,27 @@ export function createAuth() {
   });
 }
 
-export async function getSessionUser() {
+export async function getSessionUser(headers?: Headers): Promise<SessionUser | null> {
   if (getAuthEnv().DEMO_MODE) {
     return {
       user: { id: "demo_user", name: "Liting", email: "liting@looma.local" },
-      demo: true as const,
+      demo: true,
     };
   }
 
   if (!isAuthConfigured()) return null;
 
-  const request = getRequest();
+  const requestHeaders = headers ?? getRequest().headers;
   const auth = createAuth();
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session?.user) return null;
 
-  return { user: session.user, demo: false as const };
+  return {
+    user: {
+      id: session.user.id,
+      name: session.user.name,
+      email: session.user.email,
+    },
+    demo: false,
+  };
 }
