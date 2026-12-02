@@ -163,7 +163,10 @@ export async function getLiveItem(
   const current =
     revisionRows.find((revision) => revision.id === row.current_revision_id) ?? revisionRows[0];
   let content = current?.content_text ?? "";
-  if (current?.content_ref) {
+  if (
+    current?.content_ref &&
+    /^(text\/|application\/(json|xml|csv|javascript))/.test(current.content_format)
+  ) {
     try {
       const object = await plane.getObject(current.content_ref);
       if (object.ok) content = await object.text();
@@ -325,8 +328,12 @@ export async function getLiveStats(
   };
 }
 
-async function sha256Hex(value: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+export async function sha256Hex(value: string) {
+  return sha256HexBytes(new TextEncoder().encode(value).buffer as ArrayBuffer);
+}
+
+export async function sha256HexBytes(bytes: ArrayBuffer) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
@@ -448,5 +455,89 @@ export async function captureLiveNote(
   await plane.batch(statements);
   const item = await getLiveItem(plane, vaultId, id);
   if (!item) throw new Error("Item was written but could not be read back from D1.");
+  return item;
+}
+
+export async function getLiveBlobRef(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  itemId: string,
+): Promise<{ key: string; mimeType: string; title: string } | null> {
+  const [row] = await plane.query<{ key: string; mimeType: string; title: string }>(
+    `SELECT r.content_ref AS key, r.content_format AS mimeType, i.title
+       FROM items i
+       JOIN revisions r ON r.vault_id = i.vault_id AND r.id = i.current_revision_id
+      WHERE i.vault_id = ? AND i.id = ? AND r.content_ref IS NOT NULL
+      LIMIT 1`,
+    [vaultId, itemId],
+  );
+  return row ?? null;
+}
+
+export async function updateLiveItem(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  itemId: string,
+  authorId: string,
+  content: string,
+): Promise<ItemDetail> {
+  const [current] = await plane.query<{
+    current_revision_id: string | null;
+    title: string;
+  }>(
+    `SELECT current_revision_id, title
+       FROM items
+      WHERE vault_id = ? AND id = ? AND status != 'deleted'
+      LIMIT 1`,
+    [vaultId, itemId],
+  );
+  if (!current) throw new Error("Item not found.");
+
+  const now = Date.now();
+  const revisionId = `rev_${crypto.randomUUID().replace(/-/g, "")}`;
+  const activityId = `act_${crypto.randomUUID().replace(/-/g, "")}`;
+  const contentHash = await sha256Hex(content);
+  const description = excerpt(content);
+
+  await plane.batch([
+    {
+      sql: `INSERT INTO revisions
+              (id, vault_id, item_id, parent_revision_id, content_format, content_text, content_ref, content_hash, metadata_json, change_type, change_summary, author_id, created_at)
+            VALUES (?, ?, ?, ?, 'text/markdown', ?, NULL, ?, '{}', 'update', 'Edited in Looma', ?, ?)`,
+      params: [
+        revisionId,
+        vaultId,
+        itemId,
+        current.current_revision_id,
+        content,
+        contentHash,
+        authorId,
+        now,
+      ],
+    },
+    {
+      sql: `UPDATE items
+               SET current_revision_id = ?, description = ?, updated_by = ?, updated_at = ?
+             WHERE vault_id = ? AND id = ?`,
+      params: [revisionId, description, authorId, now, vaultId, itemId],
+    },
+    {
+      sql: `INSERT INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
+            VALUES (?, ?, ?, ?, '', ?)
+            ON CONFLICT(item_id) DO UPDATE SET
+              title = excluded.title,
+              content = excluded.content,
+              updated_at = excluded.updated_at`,
+      params: [itemId, vaultId, current.title, content, now],
+    },
+    {
+      sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
+            VALUES (?, ?, ?, 'item.update', 'item', ?, '{}', ?)`,
+      params: [activityId, vaultId, authorId, itemId, now],
+    },
+  ]);
+
+  const item = await getLiveItem(plane, vaultId, itemId);
+  if (!item) throw new Error("Item was updated but could not be read back from D1.");
   return item;
 }

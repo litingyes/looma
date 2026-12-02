@@ -17,6 +17,7 @@ import {
   getLiveStats,
   listLiveItems,
   searchLiveItems,
+  updateLiveItem,
 } from "./live";
 
 let runtimeItems: ItemDetail[] = structuredClone(demoItems);
@@ -183,6 +184,45 @@ export const getStats = createServerFn({ method: "GET" }).handler(async (): Prom
     lastUpdatedAt: Math.max(...runtimeItems.map((item) => item.updatedAt)),
   };
 });
+
+export const updateItemContent = createServerFn({ method: "POST" })
+  .validator((data: { id: string; content: string }) => data)
+  .handler(async ({ data }): Promise<ItemDetail> => {
+    const viewer = await requireViewer();
+    const workspace = await getWorkspace();
+    if (workspace.mode === "live") {
+      return updateLiveItem(
+        workspace.plane,
+        workspace.selection.vaultId,
+        data.id,
+        viewer.id,
+        data.content,
+      );
+    }
+
+    const existing = runtimeItems.find((item) => item.id === data.id);
+    if (!existing) throw new Error("Item not found.");
+    const now = Date.now();
+    const updated: ItemDetail = {
+      ...existing,
+      content: data.content,
+      excerpt: data.content.replace(/\s+/g, " ").trim().slice(0, 180),
+      updatedAt: now,
+      revisions: [
+        {
+          id: `${data.id}_rev_${now}`,
+          createdAt: now,
+          changeType: "update",
+          summary: "Edited in Looma",
+          author: viewer.name,
+          format: "text/markdown",
+        },
+        ...existing.revisions,
+      ],
+    };
+    runtimeItems = runtimeItems.map((item) => (item.id === data.id ? updated : item));
+    return updated;
+  });
 
 export const captureNote = createServerFn({ method: "POST" })
   .validator((data: { title: string; content: string; tags?: string[] }) => data)

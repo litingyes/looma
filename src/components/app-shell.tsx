@@ -268,13 +268,19 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
 function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }) {
   const router = useRouter();
   const navigate = useNavigate();
+  const [mode, setMode] = useState<"note" | "upload">("note");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [tags, setTags] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (mode === "upload") {
+      await uploadFile();
+      return;
+    }
     if (!content.trim()) {
       toast.error("写点内容再保存");
       return;
@@ -302,6 +308,38 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
     }
   }
 
+  async function uploadFile() {
+    if (demo) {
+      toast.error("文件上传需要 live D1/R2 workspace");
+      return;
+    }
+    if (!file) {
+      toast.error("先选择一个文件");
+      return;
+    }
+    setSaving(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch("/api/upload", { method: "POST", body: form });
+      const payload = (await response.json().catch(() => ({}))) as {
+        itemId?: string;
+        error?: string;
+      };
+      if (!response.ok || !payload.itemId) {
+        throw new Error(payload.error || "上传失败");
+      }
+      toast.success("文件已写入 R2 / D1");
+      onClose();
+      await router.invalidate();
+      await navigate({ to: "/items/$itemId", params: { itemId: payload.itemId } });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "上传失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center"
@@ -316,7 +354,9 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Quick capture</h2>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              Markdown note · 保存后进入 Library
+              {mode === "note"
+                ? "Markdown note · 保存后进入 Library"
+                : "Upload file · 原始文件写入 R2"}
             </p>
           </div>
           <button
@@ -328,27 +368,67 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
           </button>
         </div>
 
-        <div className="mt-5 space-y-3">
-          <Input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Title (optional)"
-            className="h-10 bg-background"
-            autoFocus
-          />
-          <Textarea
-            value={content}
-            onChange={(event) => setContent(event.target.value)}
-            placeholder={"Write something…\n\n支持 Markdown"}
-            className="min-h-40 resize-y bg-background font-mono text-[13px] leading-6"
-          />
-          <Input
-            value={tags}
-            onChange={(event) => setTags(event.target.value)}
-            placeholder="tags, comma separated"
-            className="h-9 bg-background font-mono text-[12px]"
-          />
+        <div className="mt-4 flex w-fit rounded-md border p-0.5">
+          <button
+            type="button"
+            onClick={() => setMode("note")}
+            className={cn(
+              "rounded px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em]",
+              mode === "note" ? "bg-muted text-foreground" : "text-muted-foreground",
+            )}
+          >
+            Note
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("upload")}
+            className={cn(
+              "rounded px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em]",
+              mode === "upload" ? "bg-muted text-foreground" : "text-muted-foreground",
+            )}
+          >
+            File
+          </button>
         </div>
+
+        {mode === "note" ? (
+          <div className="mt-4 space-y-3">
+            <Input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="Title (optional)"
+              className="h-10 bg-background"
+              autoFocus
+            />
+            <Textarea
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder={"Write something…\n\n支持 Markdown"}
+              className="min-h-40 resize-y bg-background font-mono text-[13px] leading-6"
+            />
+            <Input
+              value={tags}
+              onChange={(event) => setTags(event.target.value)}
+              placeholder="tags, comma separated"
+              className="h-9 bg-background font-mono text-[12px]"
+            />
+          </div>
+        ) : (
+          <label className="mt-4 flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed bg-background px-4 text-center transition-colors hover:border-accent/40 hover:bg-muted/20">
+            <Upload className="size-5 text-muted-foreground/60" />
+            <span className="mt-2 text-[12px] font-medium">
+              {file ? file.name : "Choose a file"}
+            </span>
+            <span className="mt-1 font-mono text-[10px] text-muted-foreground">
+              {file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : "25MB max · PDF 10MB · R2"}
+            </span>
+            <input
+              type="file"
+              className="sr-only"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </label>
+        )}
 
         <div className="mt-5 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -366,7 +446,13 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={saving} className="h-8 text-[12px]">
-              {saving ? "Saving…" : "Save note"}
+              {saving
+                ? mode === "upload"
+                  ? "Uploading…"
+                  : "Saving…"
+                : mode === "upload"
+                  ? "Upload file"
+                  : "Save note"}
             </Button>
           </div>
         </div>

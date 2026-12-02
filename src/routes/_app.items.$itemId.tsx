@@ -1,4 +1,11 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  notFound,
+  useRouteContext,
+  useRouter,
+} from "@tanstack/react-router";
+import { useState } from "react";
 import {
   ArrowLeft,
   CalendarClock,
@@ -12,13 +19,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getItem } from "@/server/functions";
+import { getItem, updateItemContent } from "@/server/functions";
 import { relativeTime, shortDate } from "@/lib/format";
 import { KindBadge } from "@/components/app-shell";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
 
 export const Route = createFileRoute("/_app/items/$itemId")({
   loader: async ({ params }) => {
@@ -32,7 +40,11 @@ export const Route = createFileRoute("/_app/items/$itemId")({
 
 function ItemDetailPage() {
   const item = Route.useLoaderData();
+  const { viewer } = useRouteContext({ from: "/_app" });
   const content = item.content.replace(/^#\s+[^\n]*\n+/, "");
+  const hasBlob = item.source.type === "file_upload" && !viewer.demo;
+  const [editing, setEditing] = useState(false);
+  const canEdit = item.kind === "note" || (item.content.length > 0 && item.kind !== "image");
 
   return (
     <div className="space-y-6">
@@ -49,7 +61,8 @@ function ItemDetailPage() {
             variant="outline"
             size="sm"
             className="h-8 gap-1.5 text-[11px]"
-            onClick={() => toast.message("编辑 Sheet 正在接 D1 revision")}
+            disabled={!canEdit}
+            onClick={() => setEditing(true)}
           >
             <FileEdit className="size-3.5" />
             Edit
@@ -115,7 +128,13 @@ function ItemDetailPage() {
           </header>
 
           <div className="py-7">
-            {item.content ? (
+            {item.kind === "image" && hasBlob ? (
+              <img
+                src={`/api/items/${item.id}/blob`}
+                alt={item.title}
+                className="max-h-[560px] w-auto max-w-full rounded-md border bg-muted/20 object-contain"
+              />
+            ) : item.content ? (
               <Markdown>{content}</Markdown>
             ) : (
               <div className="flex min-h-48 flex-col items-center justify-center rounded-md border border-dashed text-center">
@@ -220,6 +239,15 @@ function ItemDetailPage() {
               <Share2 className="size-3.5" />
               Copy link
             </button>
+            {hasBlob ? (
+              <a
+                href={`/api/items/${item.id}/blob`}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Download className="size-3.5" />
+                Download original
+              </a>
+            ) : null}
             <button
               type="button"
               onClick={() => toast.message("导出为 Markdown")}
@@ -247,6 +275,93 @@ function ItemDetailPage() {
           </section>
         </aside>
       </div>
+
+      {editing ? <EditDialog item={item} onClose={() => setEditing(false)} /> : null}
+    </div>
+  );
+}
+
+function EditDialog({
+  item,
+  onClose,
+}: {
+  item: { id: string; title: string; content: string };
+  onClose: () => void;
+}) {
+  const router = useRouter();
+  const [value, setValue] = useState(item.content);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!value.trim()) {
+      toast.error("内容不能为空");
+      return;
+    }
+    setSaving(true);
+    try {
+      await updateItemContent({ data: { id: item.id, content: value } });
+      toast.success("已追加新 revision");
+      onClose();
+      await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+    >
+      <form
+        onSubmit={submit}
+        className="w-full max-w-2xl rounded-lg border border-border bg-card p-5 shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Edit item</h2>
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              写入一个新的 Revision，旧版本不会被覆盖。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted"
+          >
+            Esc
+          </button>
+        </div>
+        <Textarea
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          className="mt-4 min-h-80 resize-y bg-background font-mono text-[13px] leading-6"
+          autoFocus
+        />
+        <div className="mt-4 flex items-center justify-between">
+          <span className="font-mono text-[10px] text-muted-foreground">
+            {value.length.toLocaleString()} chars · Markdown
+          </span>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onClose}
+              className="h-8 text-[12px]"
+            >
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={saving} className="h-8 text-[12px]">
+              {saving ? "Saving…" : "Save revision"}
+            </Button>
+          </div>
+        </div>
+      </form>
     </div>
   );
 }

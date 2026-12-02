@@ -66,5 +66,7 @@ Set the real `database_id`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `R2_B
 - Supabase-free, auth-DB-free stateless auth
 - D1 data schema and FTS5 migration (`migrations/0001_data.sql`)
 - Live D1/R2 OAuth data plane for list / detail / search / capture / stats
+- R2 file upload + authenticated download, image preview
+- Append-only Revision editor
 - In-memory demo adapter when `DEMO_MODE=1`
 - Account selection + encrypted `looma_cf` cookie + first vault bootstrap
