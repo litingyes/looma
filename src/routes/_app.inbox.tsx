@@ -129,7 +129,7 @@ function InboxPage() {
               {processing.map((job) => (
                 <div key={job.id} className="flex items-center gap-3 p-3.5">
                   <div className="grid size-8 shrink-0 place-items-center rounded-md bg-muted">
-                    <Loader2 className="size-3.5 animate-spin text-accent" />
+                    <Loader2 className="size-3.5 animate-spin text-foreground" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium">{job.title}</div>

@@ -5,7 +5,9 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  Object.assign(process.env, env);
+  for (const [key, value] of Object.entries(env)) {
+    process.env[key] ??= value;
+  }
 
   return {
     resolve: { tsconfigPaths: true },

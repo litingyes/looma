@@ -47,7 +47,7 @@ function SetupCloudflare() {
       <Card className="mt-8 rounded-md shadow-none">
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-[13px]">
-            <Cloud className="size-4 text-accent" />
+            <Cloud className="size-4 text-muted-foreground" />
             Identity
           </CardTitle>
         </CardHeader>
@@ -59,7 +59,7 @@ function SetupCloudflare() {
                 {viewer.email}
               </div>
             </div>
-            <ShieldCheck className="size-4 text-accent" />
+            <ShieldCheck className="size-4 text-muted-foreground" />
           </div>
 
           <div className="grid gap-2 sm:grid-cols-3">
@@ -125,7 +125,7 @@ function SetupCloudflare() {
                         toast.error(error instanceof Error ? error.message : "连接失败");
                       }
                     }}
-                    className="flex w-full items-center justify-between rounded-md border bg-card px-3 py-2 text-left transition-colors hover:border-accent/40 hover:bg-muted/25 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex w-full items-center justify-between rounded-md border bg-card px-3 py-2 text-left transition-colors hover:border-foreground/20 hover:bg-muted/25 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <span className="text-[12px] font-medium">{account.name}</span>
                     <span className="font-mono text-[10px] text-muted-foreground">

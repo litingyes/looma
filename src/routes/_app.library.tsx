@@ -163,7 +163,7 @@ function LibraryPage() {
                 <TableRow key={item.id} className="group cursor-pointer">
                   <TableCell className="max-w-[420px] py-2.5 pl-4">
                     <Link to="/items/$itemId" params={{ itemId: item.id }} className="block">
-                      <div className="truncate text-[13px] font-medium group-hover:text-accent">
+                      <div className="truncate text-[13px] font-medium group-hover:text-foreground">
                         {item.title}
                       </div>
                       <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
@@ -197,7 +197,7 @@ function LibraryPage() {
               key={item.id}
               to="/items/$itemId"
               params={{ itemId: item.id }}
-              className="group rounded-md border bg-card p-4 transition-colors hover:border-accent/40 hover:bg-muted/25"
+              className="group rounded-md border bg-card p-4 transition-colors hover:border-foreground/20 hover:bg-muted/25"
             >
               <div className="flex items-center justify-between gap-2">
                 <KindBadge kind={item.kind} />
@@ -218,7 +218,7 @@ function LibraryPage() {
                     {tag}
                   </span>
                 ))}
-                <ArrowUpRight className="ml-auto size-3.5 text-muted-foreground/50 group-hover:text-accent" />
+                <ArrowUpRight className="ml-auto size-3.5 text-muted-foreground/50 group-hover:text-foreground" />
               </div>
             </Link>
           ))}

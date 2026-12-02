@@ -208,7 +208,7 @@ function ItemDetailPage() {
                   {index < item.revisions.length - 1 ? (
                     <span className="absolute left-[5px] top-3 h-full w-px bg-border" />
                   ) : null}
-                  <span className="relative mt-1 size-2.5 shrink-0 rounded-full border-2 border-background bg-accent ring-1 ring-accent/30" />
+                  <span className="relative mt-1 size-2.5 shrink-0 rounded-full border-2 border-background bg-foreground ring-1 ring-foreground/20" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -222,7 +222,7 @@ function ItemDetailPage() {
                           type="button"
                           disabled={restoring === revision.id}
                           onClick={() => void restore(revision.id)}
-                          className="shrink-0 font-mono text-[9px] uppercase tracking-[0.08em] text-muted-foreground opacity-0 transition-opacity hover:text-accent group-hover/revision:opacity-100"
+                          className="shrink-0 font-mono text-[9px] uppercase tracking-[0.08em] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/revision:opacity-100"
                         >
                           {restoring === revision.id ? "..." : "Restore"}
                         </button>
@@ -476,7 +476,7 @@ function ItemNotFound() {
     <div className="flex min-h-72 flex-col items-center justify-center text-center">
       <h1 className="text-lg font-semibold">找不到这条数据</h1>
       <p className="mt-1 text-[12px] text-muted-foreground">它可能已被删除，或属于另一个 Vault。</p>
-      <Link to="/library" className="mt-4 font-mono text-[11px] text-accent hover:underline">
+      <Link to="/library" className="mt-4 font-mono text-[11px] text-foreground hover:underline">
         返回 Library
       </Link>
     </div>

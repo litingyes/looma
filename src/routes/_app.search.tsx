@@ -69,7 +69,7 @@ function SearchPage() {
                 setQuery(suggestion);
                 void navigate({ to: "/search", search: { q: suggestion } });
               }}
-              className="rounded-full border bg-background px-2.5 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:border-accent/40 hover:text-foreground"
+              className="rounded-full border bg-background px-2.5 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
             >
               {suggestion}
             </button>
@@ -116,7 +116,7 @@ function SearchPage() {
                       {item.collection}
                     </span>
                   </div>
-                  <h2 className="mt-2 text-[15px] font-medium tracking-tight group-hover:text-accent">
+                  <h2 className="mt-2 text-[15px] font-medium tracking-tight group-hover:text-foreground">
                     {highlight(item.title, q)}
                   </h2>
                   <p className="mt-1.5 line-clamp-2 max-w-3xl text-[12px] leading-6 text-muted-foreground">
@@ -141,7 +141,7 @@ function SearchPage() {
                     </span>
                   </div>
                 </div>
-                <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
+                <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
               </div>
             </Link>
           ))}
@@ -159,7 +159,7 @@ function highlight(text: string, query: string) {
   return (
     <>
       {text.slice(0, index)}
-      <mark className="rounded bg-accent/15 px-0.5 text-foreground">
+      <mark className="rounded bg-muted px-0.5 text-foreground">
         {text.slice(index, index + q.length)}
       </mark>
       {text.slice(index + q.length)}

@@ -17,8 +17,8 @@ function LoginPage() {
   const authStatus = Route.useLoaderData();
   return (
     <main className="grid min-h-screen bg-background lg:grid-cols-[1.05fr_1fr]">
-      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-[oklch(0.955_0.008_85)] p-10 lg:flex">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(oklch(0.7_0.02_80)_0.6px,transparent_0.6px)] [background-size:18px_18px]" />
+      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-sidebar p-10 lg:flex">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(oklch(0.7_0_0)_0.6px,transparent_0.6px)] [background-size:18px_18px]" />
         <div className="relative flex items-center gap-3">
           <div className="grid size-8 place-items-center rounded-[6px] bg-foreground text-[12px] font-semibold text-background">
             lo
@@ -31,17 +31,17 @@ function LoginPage() {
           </div>
         </div>
 
-        <div className="relative max-w-md">
+        <div className="relative max-w-xl">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-accent" />
+            <span className="size-1.5 rounded-full bg-foreground" />
             user-owned infrastructure
           </div>
-          <h1 className="text-[clamp(2.4rem,4.2vw,4rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
+          <h1 className="text-[clamp(2.4rem,3.4vw,3.4rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
             Your data.
             <br />
             Your infrastructure.
             <br />
-            <span className="text-accent">Your agents.</span>
+            <span className="text-muted-foreground">Your agents.</span>
           </h1>
           <p className="mt-6 max-w-sm text-[14px] leading-6 text-muted-foreground">
             一个部署在你自己的 Cloudflare 账号里的个人数据中枢。文件、网页、笔记和 Agent
@@ -51,15 +51,15 @@ function LoginPage() {
 
         <div className="relative grid grid-cols-3 gap-3 text-[11px] text-muted-foreground">
           <div className="flex items-center gap-2 border-t border-border pt-3">
-            <ShieldCheck className="size-3.5 text-accent" />
+            <ShieldCheck className="size-3.5 text-muted-foreground" />
             User-owned
           </div>
           <div className="flex items-center gap-2 border-t border-border pt-3">
-            <Database className="size-3.5 text-accent" />
+            <Database className="size-3.5 text-muted-foreground" />
             Portable
           </div>
           <div className="flex items-center gap-2 border-t border-border pt-3">
-            <KeyRound className="size-3.5 text-accent" />
+            <KeyRound className="size-3.5 text-muted-foreground" />
             Agent-native
           </div>
         </div>

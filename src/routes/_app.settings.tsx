@@ -43,7 +43,7 @@ function SettingsPage() {
         <Card className="rounded-md shadow-none">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-[13px]">
-              <Cloud className="size-4 text-accent" />
+              <Cloud className="size-4 text-muted-foreground" />
               Cloudflare connection
             </CardTitle>
           </CardHeader>
@@ -92,7 +92,7 @@ function SettingsPage() {
         <Card className="rounded-md shadow-none">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-[13px]">
-              <KeyRound className="size-4 text-accent" />
+              <KeyRound className="size-4 text-muted-foreground" />
               Agent access
             </CardTitle>
           </CardHeader>
@@ -125,7 +125,7 @@ function SettingsPage() {
         <Card className="rounded-md shadow-none">
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-[13px]">
-              <Database className="size-4 text-accent" />
+              <Database className="size-4 text-muted-foreground" />
               Vault
             </CardTitle>
           </CardHeader>
@@ -150,7 +150,7 @@ function SettingsPage() {
           <Card className="rounded-md shadow-none">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-[13px]">
-                <Download className="size-4 text-accent" />
+                <Download className="size-4 text-muted-foreground" />
                 Export
               </CardTitle>
             </CardHeader>
@@ -172,7 +172,7 @@ function SettingsPage() {
           <Card className="rounded-md shadow-none">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-[13px]">
-                <Search className="size-4 text-accent" />
+                <Search className="size-4 text-muted-foreground" />
                 Search index
               </CardTitle>
             </CardHeader>

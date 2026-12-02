@@ -118,7 +118,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
             </div>
             <div className="flex items-center justify-between rounded-md border border-sidebar-border bg-background/45 px-2.5 py-2">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="size-1.5 rounded-full bg-accent" />
+                <span className="size-1.5 rounded-full bg-foreground" />
                 <span className="truncate text-[13px] font-medium">My Vault</span>
               </div>
               <Badge
@@ -414,7 +414,7 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
             />
           </div>
         ) : (
-          <label className="mt-4 flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed bg-background px-4 text-center transition-colors hover:border-accent/40 hover:bg-muted/20">
+          <label className="mt-4 flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed bg-background px-4 text-center transition-colors hover:border-foreground/20 hover:bg-muted/20">
             <Upload className="size-5 text-muted-foreground/60" />
             <span className="mt-2 text-[12px] font-medium">
               {file ? file.name : "Choose a file"}
@@ -432,7 +432,7 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
 
         <div className="mt-5 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <Sparkles className="size-3.5 text-accent" />
+            <Sparkles className="size-3.5 text-muted-foreground" />
             {demo ? "Demo data plane · memory" : "Cloudflare DataPlane · D1 / R2"}
           </div>
           <div className="flex gap-2">
