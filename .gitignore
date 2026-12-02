@@ -19,3 +19,4 @@ todos.json
 .pnpm-store
 .test-install
 .scaffold
+.cache
