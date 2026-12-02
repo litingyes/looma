@@ -13,6 +13,12 @@ pnpm dev
 
 `DEMO_MODE=1` in `.env.local` lets you browse the UI without OAuth. Set it to `0` after the OAuth client secrets are configured.
 
+## Toolchain
+
+`pnpm dev` / `pnpm build` use Vite 8.4. `vp check` / `vp lint` / `vp fmt` use Vite+ 1.8.
+
+Vite+ 1.8's core currently fails to install TanStack Start's dev middleware (`cannot install vite dev server middleware ...`) and returns 404 under `vp dev`. See [docs/phase-0-vite-plus.md](docs/phase-0-vite-plus.md). Vite 8.4 is the working runtime until the upstream fix.
+
 ## Cloudflare OAuth client
 
 - Callback: `http://localhost:3000/api/auth/callback/cloudflare` and `https://<your-domain>/api/auth/callback/cloudflare`
