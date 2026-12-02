@@ -1,4 +1,4 @@
-import { Toaster as Sonner } from 'sonner'
+import { Toaster as Sonner } from "sonner";
 
 export function Toaster() {
   return (
@@ -7,7 +7,7 @@ export function Toaster() {
       theme="light"
       richColors
       closeButton
-      toastOptions={{ className: 'font-sans' }}
+      toastOptions={{ className: "font-sans" }}
     />
-  )
+  );
 }

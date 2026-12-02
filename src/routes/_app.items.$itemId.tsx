@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import {
   ArrowLeft,
   CalendarClock,
@@ -10,29 +10,29 @@ import {
   Share2,
   Tag,
   Trash2,
-} from 'lucide-react'
-import { toast } from 'sonner'
-import { getItem } from '@/server/functions'
-import { relativeTime, shortDate } from '@/lib/format'
-import { KindBadge } from '@/components/app-shell'
-import { Markdown } from '@/components/markdown'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
+} from "lucide-react";
+import { toast } from "sonner";
+import { getItem } from "@/server/functions";
+import { relativeTime, shortDate } from "@/lib/format";
+import { KindBadge } from "@/components/app-shell";
+import { Markdown } from "@/components/markdown";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 
-export const Route = createFileRoute('/_app/items/$itemId')({
+export const Route = createFileRoute("/_app/items/$itemId")({
   loader: async ({ params }) => {
-    const item = await getItem({ data: { id: params.itemId } })
-    if (!item) throw notFound()
-    return item
+    const item = await getItem({ data: { id: params.itemId } });
+    if (!item) throw notFound();
+    return item;
   },
   component: ItemDetailPage,
   notFoundComponent: ItemNotFound,
-})
+});
 
 function ItemDetailPage() {
-  const item = Route.useLoaderData()
-  const content = item.content.replace(/^#\s+[^\n]*\n+/, '')
+  const item = Route.useLoaderData();
+  const content = item.content.replace(/^#\s+[^\n]*\n+/, "");
 
   return (
     <div className="space-y-6">
@@ -49,7 +49,7 @@ function ItemDetailPage() {
             variant="outline"
             size="sm"
             className="h-8 gap-1.5 text-[11px]"
-            onClick={() => toast.message('编辑 Sheet 正在接 D1 revision')}
+            onClick={() => toast.message("编辑 Sheet 正在接 D1 revision")}
           >
             <FileEdit className="size-3.5" />
             Edit
@@ -67,10 +67,13 @@ function ItemDetailPage() {
               <KindBadge kind={item.kind} />
               <span className="text-border">/</span>
               <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-                {item.collection ?? 'Unsorted'}
+                {item.collection ?? "Unsorted"}
               </span>
-              {item.processingState === 'failed' ? (
-                <Badge variant="outline" className="h-5 border-destructive/30 font-mono text-[9px] uppercase text-destructive">
+              {item.processingState === "failed" ? (
+                <Badge
+                  variant="outline"
+                  className="h-5 border-destructive/30 font-mono text-[9px] uppercase text-destructive"
+                >
                   needs attention
                 </Badge>
               ) : null}
@@ -86,7 +89,12 @@ function ItemDetailPage() {
               <span className="inline-flex items-center gap-1.5">
                 <Link2 className="size-3.5" />
                 {item.source.uri ? (
-                  <a href={item.source.uri} target="_blank" rel="noreferrer" className="hover:text-foreground">
+                  <a
+                    href={item.source.uri}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:text-foreground"
+                  >
                     {item.source.label}
                   </a>
                 ) : (
@@ -99,7 +107,9 @@ function ItemDetailPage() {
             </div>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {item.tags.map((tag) => (
-                <Badge key={tag} variant="secondary" className="h-5 font-mono text-[9px] uppercase">{tag}</Badge>
+                <Badge key={tag} variant="secondary" className="h-5 font-mono text-[9px] uppercase">
+                  {tag}
+                </Badge>
               ))}
             </div>
           </header>
@@ -111,7 +121,9 @@ function ItemDetailPage() {
               <div className="flex min-h-48 flex-col items-center justify-center rounded-md border border-dashed text-center">
                 <FileEdit className="size-5 text-muted-foreground/40" />
                 <p className="mt-2 text-[12px] font-medium">这个类型暂时没有文本预览</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">图片/二进制内容通过 R2 Blob 下载。</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  图片/二进制内容通过 R2 Blob 下载。
+                </p>
               </div>
             )}
           </div>
@@ -119,23 +131,33 @@ function ItemDetailPage() {
 
         <aside className="space-y-5 lg:border-l lg:border-border lg:pl-6">
           <section>
-            <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Source</h2>
+            <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+              Source
+            </h2>
             <div className="mt-3 rounded-md border bg-card p-3">
               <div className="text-[12px] font-medium">{item.source.label}</div>
               <div className="mt-1 break-all font-mono text-[10px] leading-5 text-muted-foreground">
-                {item.source.uri ?? 'local / manual capture'}
+                {item.source.uri ?? "local / manual capture"}
               </div>
               <div className="mt-3 flex items-center gap-1.5">
-                <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">{item.source.type}</Badge>
-                <span className="font-mono text-[10px] text-muted-foreground">{shortDate(item.createdAt)}</span>
+                <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
+                  {item.source.type}
+                </Badge>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {shortDate(item.createdAt)}
+                </span>
               </div>
             </div>
           </section>
 
           <section>
             <div className="flex items-center justify-between">
-              <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Revisions</h2>
-              <span className="font-mono text-[10px] text-muted-foreground">{item.revisions.length}</span>
+              <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                Revisions
+              </h2>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {item.revisions.length}
+              </span>
             </div>
             <div className="mt-3 space-y-0">
               {item.revisions.map((revision, index) => (
@@ -159,8 +181,14 @@ function ItemDetailPage() {
 
           <section>
             <div className="flex items-center justify-between">
-              <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Relations</h2>
-              <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => toast.message('关系编辑器即将接入')}>
+              <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                Relations
+              </h2>
+              <button
+                type="button"
+                className="text-muted-foreground hover:text-foreground"
+                onClick={() => toast.message("关系编辑器即将接入")}
+              >
                 <Link2 className="size-3.5" />
               </button>
             </div>
@@ -186,7 +214,7 @@ function ItemDetailPage() {
           <section className="space-y-1.5">
             <button
               type="button"
-              onClick={() => toast.success('已复制分享链接')}
+              onClick={() => toast.success("已复制分享链接")}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Share2 className="size-3.5" />
@@ -194,7 +222,7 @@ function ItemDetailPage() {
             </button>
             <button
               type="button"
-              onClick={() => toast.message('导出为 Markdown')}
+              onClick={() => toast.message("导出为 Markdown")}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Download className="size-3.5" />
@@ -202,7 +230,7 @@ function ItemDetailPage() {
             </button>
             <button
               type="button"
-              onClick={() => toast.message('归档需要接入 D1 revision')}
+              onClick={() => toast.message("归档需要接入 D1 revision")}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Tag className="size-3.5" />
@@ -210,7 +238,7 @@ function ItemDetailPage() {
             </button>
             <button
               type="button"
-              onClick={() => toast.error('删除是软删除，v1 暂未开放')}
+              onClick={() => toast.error("删除是软删除，v1 暂未开放")}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             >
               <Trash2 className="size-3.5" />
@@ -220,7 +248,7 @@ function ItemDetailPage() {
         </aside>
       </div>
     </div>
-  )
+  );
 }
 
 function ItemNotFound() {
@@ -232,5 +260,5 @@ function ItemNotFound() {
         返回 Library
       </Link>
     </div>
-  )
+  );
 }

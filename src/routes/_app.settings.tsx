@@ -1,22 +1,30 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useRouteContext } from '@tanstack/react-router'
-import { CheckCircle2, Cloud, Database, Download, KeyRound, Search, ShieldCheck } from 'lucide-react'
-import { toast } from 'sonner'
-import { getStats } from '@/server/functions'
-import { formatNumber, relativeTime } from '@/lib/format'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
+import { createFileRoute } from "@tanstack/react-router";
+import { useRouteContext } from "@tanstack/react-router";
+import {
+  CheckCircle2,
+  Cloud,
+  Database,
+  Download,
+  KeyRound,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
+import { toast } from "sonner";
+import { getStats } from "@/server/functions";
+import { formatNumber, relativeTime } from "@/lib/format";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 
-export const Route = createFileRoute('/_app/settings')({
+export const Route = createFileRoute("/_app/settings")({
   loader: () => getStats(),
   component: SettingsPage,
-})
+});
 
 function SettingsPage() {
-  const stats = Route.useLoaderData()
-  const { viewer } = useRouteContext({ from: '/_app' })
+  const stats = Route.useLoaderData();
+  const { viewer } = useRouteContext({ from: "/_app" });
 
   return (
     <div className="space-y-8">
@@ -42,32 +50,38 @@ function SettingsPage() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between rounded-md border bg-muted/30 p-3">
               <div>
-                <div className="text-[12px] font-medium">{viewer.demo ? 'Demo workspace' : 'Connected via Cloudflare OAuth'}</div>
+                <div className="text-[12px] font-medium">
+                  {viewer.demo ? "Demo workspace" : "Connected via Cloudflare OAuth"}
+                </div>
                 <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                  {viewer.email || 'no email'}
+                  {viewer.email || "no email"}
                 </div>
               </div>
               <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
-                {viewer.demo ? 'demo' : 'active'}
+                {viewer.demo ? "demo" : "active"}
               </Badge>
             </div>
 
             <div className="space-y-2 text-[11px] text-muted-foreground">
               <Row label="OAuth client" value="aaa42658…e4391c" mono />
               <Row label="Callback" value="/api/auth/callback/cloudflare" mono />
-              <Row label="Data plane" value={viewer.demo ? 'memory (demo)' : 'D1 / R2 REST'} mono />
+              <Row label="Data plane" value={viewer.demo ? "memory (demo)" : "D1 / R2 REST"} mono />
               <Row label="Token storage" value="encrypted account cookie" mono />
             </div>
 
             <div className="flex gap-2">
-              <Button size="sm" className="h-8 text-[11px]" onClick={() => toast.message('Cloudflare 重新授权即将接入')}>
+              <Button
+                size="sm"
+                className="h-8 text-[11px]"
+                onClick={() => toast.message("Cloudflare 重新授权即将接入")}
+              >
                 Reconnect
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 className="h-8 text-[11px]"
-                onClick={() => toast.message('Disconnect 会 revoke token 并清 Cookie')}
+                onClick={() => toast.message("Disconnect 会 revoke token 并清 Cookie")}
               >
                 Disconnect
               </Button>
@@ -95,7 +109,12 @@ function SettingsPage() {
                 v1 接入 AGENT_KV 后，这里生成只读 token，并显示 MCP endpoint。
               </p>
             </div>
-            <Button variant="outline" size="sm" className="h-8 text-[11px]" onClick={() => toast.message('Agent token 需要先接 AGENT_KV')}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-[11px]"
+              onClick={() => toast.message("Agent token 需要先接 AGENT_KV")}
+            >
               Create read-only token
             </Button>
           </CardContent>
@@ -143,7 +162,7 @@ function SettingsPage() {
                 variant="outline"
                 size="sm"
                 className="h-8 w-full text-[11px]"
-                onClick={() => toast.message('导出队列正在接入 OAuth R2')}
+                onClick={() => toast.message("导出队列正在接入 OAuth R2")}
               >
                 Request vault export
               </Button>
@@ -166,7 +185,7 @@ function SettingsPage() {
                 variant="outline"
                 size="sm"
                 className="h-8 w-full text-[11px]"
-                onClick={() => toast.message('索引重建将走 D1 REST')}
+                onClick={() => toast.message("索引重建将走 D1 REST")}
               >
                 Rebuild index
               </Button>
@@ -175,23 +194,31 @@ function SettingsPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-[11px] text-muted-foreground">{label}</span>
-      <span className={mono ? 'font-mono text-[10px] text-foreground/80' : 'text-[11px] text-foreground/80'}>{value}</span>
+      <span
+        className={
+          mono ? "font-mono text-[10px] text-foreground/80" : "text-[11px] text-foreground/80"
+        }
+      >
+        {value}
+      </span>
     </div>
-  )
+  );
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-md border bg-muted/25 p-3">
-      <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">{label}</div>
+      <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
+        {label}
+      </div>
       <div className="mt-1 text-lg font-semibold tracking-tight">{value}</div>
     </div>
-  )
+  );
 }

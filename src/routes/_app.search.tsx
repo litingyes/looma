@@ -1,31 +1,31 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
-import { ArrowRight, Search as SearchIcon, SlidersHorizontal } from 'lucide-react'
-import { searchItems } from '@/server/functions'
-import { relativeTime } from '@/lib/format'
-import { KindBadge } from '@/components/app-shell'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { ArrowRight, Search as SearchIcon, SlidersHorizontal } from "lucide-react";
+import { searchItems } from "@/server/functions";
+import { relativeTime } from "@/lib/format";
+import { KindBadge } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
-export const Route = createFileRoute('/_app/search')({
+export const Route = createFileRoute("/_app/search")({
   validateSearch: (search: Record<string, unknown>) => ({
-    q: typeof search.q === 'string' ? search.q : '',
+    q: typeof search.q === "string" ? search.q : "",
   }),
   loaderDeps: ({ search }) => ({ q: search.q }),
   loader: ({ deps }) => searchItems({ data: { q: deps.q } }),
   component: SearchPage,
-})
+});
 
 function SearchPage() {
-  const { q } = Route.useSearch()
-  const data = Route.useLoaderData()
-  const navigate = useNavigate()
-  const [query, setQuery] = useState(q)
+  const { q } = Route.useSearch();
+  const data = Route.useLoaderData();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState(q);
 
   function submit(event: React.FormEvent) {
-    event.preventDefault()
-    void navigate({ to: '/search', search: { q: query } })
+    event.preventDefault();
+    void navigate({ to: "/search", search: { q: query } });
   }
 
   return (
@@ -35,7 +35,9 @@ function SearchPage() {
           <SearchIcon className="size-3.5" />
           Search
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">找到原始数据，而不是一段答案</h1>
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">
+          找到原始数据，而不是一段答案
+        </h1>
         <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
           标题、正文、标签和来源一起搜。结果保留来源和 Revision，方便 Agent 引用。
         </p>
@@ -49,19 +51,23 @@ function SearchPage() {
             className="h-12 rounded-md bg-card pl-10 pr-24 text-[14px] shadow-none"
             autoFocus
           />
-          <Button type="submit" size="sm" className="absolute right-1.5 top-1/2 h-8 -translate-y-1/2 text-[11px]">
+          <Button
+            type="submit"
+            size="sm"
+            className="absolute right-1.5 top-1/2 h-8 -translate-y-1/2 text-[11px]"
+          >
             Search
           </Button>
         </form>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {['Cloudflare', 'Agent', '中文检索', '产品边界'].map((suggestion) => (
+          {["Cloudflare", "Agent", "中文检索", "产品边界"].map((suggestion) => (
             <button
               key={suggestion}
               type="button"
               onClick={() => {
-                setQuery(suggestion)
-                void navigate({ to: '/search', search: { q: suggestion } })
+                setQuery(suggestion);
+                void navigate({ to: "/search", search: { q: suggestion } });
               }}
               className="rounded-full border bg-background px-2.5 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:border-accent/40 hover:text-foreground"
             >
@@ -106,7 +112,9 @@ function SearchPage() {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <KindBadge kind={item.kind} />
-                    <span className="font-mono text-[10px] text-muted-foreground">{item.collection}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {item.collection}
+                    </span>
                   </div>
                   <h2 className="mt-2 text-[15px] font-medium tracking-tight group-hover:text-accent">
                     {highlight(item.title, q)}
@@ -116,11 +124,21 @@ function SearchPage() {
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {item.tags.map((tag) => (
-                      <Badge key={tag} variant="secondary" className="h-5 font-mono text-[9px] uppercase">{tag}</Badge>
+                      <Badge
+                        key={tag}
+                        variant="secondary"
+                        className="h-5 font-mono text-[9px] uppercase"
+                      >
+                        {tag}
+                      </Badge>
                     ))}
-                    <span className="font-mono text-[10px] text-muted-foreground">{item.source.label}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {item.source.label}
+                    </span>
                     <span className="font-mono text-[10px] text-muted-foreground">·</span>
-                    <span className="font-mono text-[10px] text-muted-foreground">{relativeTime(item.updatedAt)}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {relativeTime(item.updatedAt)}
+                    </span>
                   </div>
                 </div>
                 <ArrowRight className="mt-1 size-4 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
@@ -130,19 +148,21 @@ function SearchPage() {
         </div>
       )}
     </div>
-  )
+  );
 }
 
 function highlight(text: string, query: string) {
-  const q = query.trim()
-  if (!q) return text
-  const index = text.toLowerCase().indexOf(q.toLowerCase())
-  if (index === -1) return text
+  const q = query.trim();
+  if (!q) return text;
+  const index = text.toLowerCase().indexOf(q.toLowerCase());
+  if (index === -1) return text;
   return (
     <>
       {text.slice(0, index)}
-      <mark className="rounded bg-accent/15 px-0.5 text-foreground">{text.slice(index, index + q.length)}</mark>
+      <mark className="rounded bg-accent/15 px-0.5 text-foreground">
+        {text.slice(index, index + q.length)}
+      </mark>
       {text.slice(index + q.length)}
     </>
-  )
+  );
 }

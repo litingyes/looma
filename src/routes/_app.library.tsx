@@ -1,13 +1,13 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
-import { ArrowUpRight, Filter, LayoutGrid, List, Search } from 'lucide-react'
-import { listItems } from '@/server/functions'
-import type { ItemKind } from '@/lib/types'
-import { relativeTime } from '@/lib/format'
-import { KindBadge } from '@/components/app-shell'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { ArrowUpRight, Filter, LayoutGrid, List, Search } from "lucide-react";
+import { listItems } from "@/server/functions";
+import type { ItemKind } from "@/lib/types";
+import { relativeTime } from "@/lib/format";
+import { KindBadge } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -15,41 +15,41 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { cn } from '@/lib/utils'
+} from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute('/_app/library')({
+export const Route = createFileRoute("/_app/library")({
   loader: () => listItems(),
   component: LibraryPage,
-})
+});
 
-const filters: Array<{ label: string; value: 'all' | ItemKind }> = [
-  { label: 'All', value: 'all' },
-  { label: 'Notes', value: 'note' },
-  { label: 'Web', value: 'webpage' },
-  { label: 'Docs', value: 'document' },
-  { label: 'Data', value: 'dataset' },
-  { label: 'Images', value: 'image' },
-]
+const filters: Array<{ label: string; value: "all" | ItemKind }> = [
+  { label: "All", value: "all" },
+  { label: "Notes", value: "note" },
+  { label: "Web", value: "webpage" },
+  { label: "Docs", value: "document" },
+  { label: "Data", value: "dataset" },
+  { label: "Images", value: "image" },
+];
 
 function LibraryPage() {
-  const items = Route.useLoaderData()
-  const [kind, setKind] = useState<'all' | ItemKind>('all')
-  const [query, setQuery] = useState('')
-  const [view, setView] = useState<'table' | 'list'>('table')
+  const items = Route.useLoaderData();
+  const [kind, setKind] = useState<"all" | ItemKind>("all");
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<"table" | "list">("table");
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = query.trim().toLowerCase();
     return items.filter((item) => {
-      if (kind !== 'all' && item.kind !== kind) return false
-      if (!q) return true
+      if (kind !== "all" && item.kind !== kind) return false;
+      if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
         item.excerpt.toLowerCase().includes(q) ||
         item.tags.some((tag) => tag.toLowerCase().includes(q))
-      )
-    })
-  }, [items, kind, query])
+      );
+    });
+  }, [items, kind, query]);
 
   return (
     <div className="space-y-7">
@@ -79,10 +79,10 @@ function LibraryPage() {
               type="button"
               onClick={() => setKind(filter.value)}
               className={cn(
-                'h-7 rounded-md px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors',
+                "h-7 rounded-md px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
                 kind === filter.value
-                  ? 'bg-foreground text-background'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
               {filter.label}
@@ -102,16 +102,22 @@ function LibraryPage() {
           <div className="flex rounded-md border p-0.5">
             <button
               type="button"
-              onClick={() => setView('table')}
-              className={cn('grid size-6 place-items-center rounded', view === 'table' ? 'bg-muted' : 'text-muted-foreground')}
+              onClick={() => setView("table")}
+              className={cn(
+                "grid size-6 place-items-center rounded",
+                view === "table" ? "bg-muted" : "text-muted-foreground",
+              )}
               aria-label="Table view"
             >
               <List className="size-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => setView('list')}
-              className={cn('grid size-6 place-items-center rounded', view === 'list' ? 'bg-muted' : 'text-muted-foreground')}
+              onClick={() => setView("list")}
+              className={cn(
+                "grid size-6 place-items-center rounded",
+                view === "list" ? "bg-muted" : "text-muted-foreground",
+              )}
               aria-label="List view"
             >
               <LayoutGrid className="size-3.5" />
@@ -130,16 +136,26 @@ function LibraryPage() {
           <p className="mt-3 text-[13px] font-medium">没有匹配的数据</p>
           <p className="mt-1 text-[11px] text-muted-foreground">换一个关键词，或切换类型筛选。</p>
         </div>
-      ) : view === 'table' ? (
+      ) : view === "table" ? (
         <div className="overflow-hidden rounded-md border bg-card">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="h-9 pl-4 font-mono text-[9px] uppercase tracking-[0.12em]">Title</TableHead>
-                <TableHead className="h-9 font-mono text-[9px] uppercase tracking-[0.12em]">Kind</TableHead>
-                <TableHead className="hidden h-9 font-mono text-[9px] uppercase tracking-[0.12em] md:table-cell">Source</TableHead>
-                <TableHead className="hidden h-9 font-mono text-[9px] uppercase tracking-[0.12em] lg:table-cell">Collection</TableHead>
-                <TableHead className="h-9 pr-4 text-right font-mono text-[9px] uppercase tracking-[0.12em]">Updated</TableHead>
+                <TableHead className="h-9 pl-4 font-mono text-[9px] uppercase tracking-[0.12em]">
+                  Title
+                </TableHead>
+                <TableHead className="h-9 font-mono text-[9px] uppercase tracking-[0.12em]">
+                  Kind
+                </TableHead>
+                <TableHead className="hidden h-9 font-mono text-[9px] uppercase tracking-[0.12em] md:table-cell">
+                  Source
+                </TableHead>
+                <TableHead className="hidden h-9 font-mono text-[9px] uppercase tracking-[0.12em] lg:table-cell">
+                  Collection
+                </TableHead>
+                <TableHead className="h-9 pr-4 text-right font-mono text-[9px] uppercase tracking-[0.12em]">
+                  Updated
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -147,16 +163,24 @@ function LibraryPage() {
                 <TableRow key={item.id} className="group cursor-pointer">
                   <TableCell className="max-w-[420px] py-2.5 pl-4">
                     <Link to="/items/$itemId" params={{ itemId: item.id }} className="block">
-                      <div className="truncate text-[13px] font-medium group-hover:text-accent">{item.title}</div>
-                      <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{item.excerpt}</div>
+                      <div className="truncate text-[13px] font-medium group-hover:text-accent">
+                        {item.title}
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                        {item.excerpt}
+                      </div>
                     </Link>
                   </TableCell>
-                  <TableCell className="py-2.5"><KindBadge kind={item.kind} /></TableCell>
+                  <TableCell className="py-2.5">
+                    <KindBadge kind={item.kind} />
+                  </TableCell>
                   <TableCell className="hidden py-2.5 text-[11px] text-muted-foreground md:table-cell">
                     <span className="font-mono text-[10px]">{item.source.label}</span>
                   </TableCell>
                   <TableCell className="hidden py-2.5 lg:table-cell">
-                    <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">{item.collection ?? '—'}</Badge>
+                    <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
+                      {item.collection ?? "—"}
+                    </Badge>
                   </TableCell>
                   <TableCell className="py-2.5 pr-4 text-right font-mono text-[10px] text-muted-foreground">
                     {relativeTime(item.updatedAt)}
@@ -177,13 +201,22 @@ function LibraryPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <KindBadge kind={item.kind} />
-                <span className="font-mono text-[10px] text-muted-foreground">{relativeTime(item.updatedAt)}</span>
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  {relativeTime(item.updatedAt)}
+                </span>
               </div>
               <div className="mt-3 line-clamp-1 text-[14px] font-medium">{item.title}</div>
-              <div className="mt-1 line-clamp-2 text-[11px] leading-5 text-muted-foreground">{item.excerpt}</div>
+              <div className="mt-1 line-clamp-2 text-[11px] leading-5 text-muted-foreground">
+                {item.excerpt}
+              </div>
               <div className="mt-3 flex items-center gap-1.5">
                 {item.tags.slice(0, 3).map((tag) => (
-                  <span key={tag} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">{tag}</span>
+                  <span
+                    key={tag}
+                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground"
+                  >
+                    {tag}
+                  </span>
                 ))}
                 <ArrowUpRight className="ml-auto size-3.5 text-muted-foreground/50 group-hover:text-accent" />
               </div>
@@ -192,5 +225,5 @@ function LibraryPage() {
         </div>
       )}
     </div>
-  )
+  );
 }

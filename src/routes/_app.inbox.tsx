@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -7,27 +7,27 @@ import {
   Inbox as InboxIcon,
   Loader2,
   RotateCw,
-} from 'lucide-react'
-import { toast } from 'sonner'
-import { getInbox, getStats } from '@/server/functions'
-import { relativeTime, formatNumber } from '@/lib/format'
-import { KindBadge } from '@/components/app-shell'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+} from "lucide-react";
+import { toast } from "sonner";
+import { getInbox, getStats } from "@/server/functions";
+import { relativeTime, formatNumber } from "@/lib/format";
+import { KindBadge } from "@/components/app-shell";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-export const Route = createFileRoute('/_app/inbox')({
+export const Route = createFileRoute("/_app/inbox")({
   loader: async () => {
-    const [inbox, stats] = await Promise.all([getInbox(), getStats()])
-    return { inbox, stats }
+    const [inbox, stats] = await Promise.all([getInbox(), getStats()]);
+    return { inbox, stats };
   },
   component: InboxPage,
-})
+});
 
 function InboxPage() {
-  const { inbox, stats } = Route.useLoaderData()
-  const failed = inbox.jobs.filter((job) => job.status === 'failed')
-  const processing = inbox.jobs.filter((job) => job.status !== 'failed')
+  const { inbox, stats } = Route.useLoaderData();
+  const failed = inbox.jobs.filter((job) => job.status === "failed");
+  const processing = inbox.jobs.filter((job) => job.status !== "failed");
 
   return (
     <div className="space-y-8">
@@ -51,8 +51,17 @@ function InboxPage() {
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total items" value={stats.total} hint="active in this vault" />
         <StatCard label="Notes" value={stats.notes} hint="markdown captures" />
-        <StatCard label="Documents" value={stats.documents + stats.datasets} hint="files & datasets" />
-        <StatCard label="Needs attention" value={stats.failed} hint="failed processing jobs" tone={stats.failed ? 'warn' : 'default'} />
+        <StatCard
+          label="Documents"
+          value={stats.documents + stats.datasets}
+          hint="files & datasets"
+        />
+        <StatCard
+          label="Needs attention"
+          value={stats.failed}
+          hint="failed processing jobs"
+          tone={stats.failed ? "warn" : "default"}
+        />
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1.55fr_1fr]">
@@ -69,23 +78,35 @@ function InboxPage() {
             ) : (
               <div className="space-y-2">
                 {failed.map((job) => (
-                  <Card key={job.id} className="rounded-md border-destructive/25 bg-destructive/[0.03] shadow-none">
+                  <Card
+                    key={job.id}
+                    className="rounded-md border-destructive/25 bg-destructive/[0.03] shadow-none"
+                  >
                     <CardContent className="flex items-start gap-3 p-3.5">
                       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-[13px] font-medium">{job.title}</span>
-                          <Badge variant="outline" className="h-5 border-destructive/30 font-mono text-[9px] uppercase text-destructive">
+                          <Badge
+                            variant="outline"
+                            className="h-5 border-destructive/30 font-mono text-[9px] uppercase text-destructive"
+                          >
                             failed
                           </Badge>
                         </div>
-                        <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{job.message}</p>
+                        <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                          {job.message}
+                        </p>
                       </div>
                       <Button
                         variant="outline"
                         size="sm"
                         className="h-7 shrink-0 gap-1.5 text-[11px]"
-                        onClick={() => toast.message('已排队重试', { description: 'Demo 模式下不会真的重新解析。' })}
+                        onClick={() =>
+                          toast.message("已排队重试", {
+                            description: "Demo 模式下不会真的重新解析。",
+                          })
+                        }
                       >
                         <RotateCw className="size-3" />
                         Retry
@@ -127,7 +148,10 @@ function InboxPage() {
         <section className="min-w-0">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[13px] font-semibold">Recent captures</h2>
-            <Link to="/library" className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground">
+            <Link
+              to="/library"
+              className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground"
+            >
               Library
               <ArrowUpRight className="size-3" />
             </Link>
@@ -142,20 +166,34 @@ function InboxPage() {
               >
                 <div className="flex items-center justify-between gap-3">
                   <KindBadge kind={item.kind} />
-                  <span className="font-mono text-[10px] text-muted-foreground">{relativeTime(item.updatedAt)}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">
+                    {relativeTime(item.updatedAt)}
+                  </span>
                 </div>
                 <div className="mt-2 line-clamp-1 text-[13px] font-medium">{item.title}</div>
-                <div className="mt-1 line-clamp-2 text-[11px] leading-5 text-muted-foreground">{item.excerpt}</div>
+                <div className="mt-1 line-clamp-2 text-[11px] leading-5 text-muted-foreground">
+                  {item.excerpt}
+                </div>
               </Link>
             ))}
           </div>
         </section>
       </div>
     </div>
-  )
+  );
 }
 
-function StatCard({ label, value, hint, tone = 'default' }: { label: string; value: number; hint: string; tone?: 'default' | 'warn' }) {
+function StatCard({
+  label,
+  value,
+  hint,
+  tone = "default",
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  tone?: "default" | "warn";
+}) {
   return (
     <Card className="rounded-md border-border bg-card shadow-none">
       <CardHeader className="p-4 pb-1">
@@ -164,13 +202,19 @@ function StatCard({ label, value, hint, tone = 'default' }: { label: string; val
         </CardTitle>
       </CardHeader>
       <CardContent className="p-4 pt-1">
-        <div className={tone === 'warn' && value > 0 ? 'text-2xl font-semibold text-destructive' : 'text-2xl font-semibold'}>
+        <div
+          className={
+            tone === "warn" && value > 0
+              ? "text-2xl font-semibold text-destructive"
+              : "text-2xl font-semibold"
+          }
+        >
           {formatNumber(value)}
         </div>
         <div className="mt-1 text-[11px] text-muted-foreground">{hint}</div>
       </CardContent>
     </Card>
-  )
+  );
 }
 
 function EmptyRow({ text }: { text: string }) {
@@ -179,5 +223,5 @@ function EmptyRow({ text }: { text: string }) {
       <CheckCircle2 className="size-3.5 text-muted-foreground/60" />
       {text}
     </div>
-  )
+  );
 }

@@ -1,20 +1,20 @@
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
-import { ArrowRight, Cloud, Database, KeyRound, ShieldCheck } from 'lucide-react'
-import { getAuthStatus, getViewer } from '@/server/functions'
-import { signInWithCloudflare } from '@/lib/auth-client'
-import { Button } from '@/components/ui/button'
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { ArrowRight, Cloud, Database, KeyRound, ShieldCheck } from "lucide-react";
+import { getAuthStatus, getViewer } from "@/server/functions";
+import { signInWithCloudflare } from "@/lib/auth-client";
+import { Button } from "@/components/ui/button";
 
-export const Route = createFileRoute('/login')({
+export const Route = createFileRoute("/login")({
   beforeLoad: async () => {
-    const viewer = await getViewer()
-    if (viewer) throw redirect({ to: '/inbox' })
+    const viewer = await getViewer();
+    if (viewer) throw redirect({ to: "/inbox" });
   },
   loader: () => getAuthStatus(),
   component: LoginPage,
-})
+});
 
 function LoginPage() {
-  const authStatus = Route.useLoaderData()
+  const authStatus = Route.useLoaderData();
   return (
     <main className="grid min-h-screen bg-background lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-[oklch(0.955_0.008_85)] p-10 lg:flex">
@@ -110,13 +110,17 @@ function LoginPage() {
           ) : (
             <div className="mt-4 rounded-md border border-dashed p-3 text-[11px] leading-5 text-muted-foreground">
               Demo 模式已关闭。完成 Cloudflare 授权后会建立真实会话；想先浏览界面，把
-              <code className="mx-1 rounded bg-muted px-1 py-0.5 font-mono text-[10px]">DEMO_MODE</code>
+              <code className="mx-1 rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+                DEMO_MODE
+              </code>
               设为 1。
             </div>
           )}
 
           <p className="mt-6 text-[11px] leading-5 text-muted-foreground">
-            {authStatus.oauthConfigured ? 'OAuth client 已配置。' : '还需要配置 Cloudflare OAuth Client secret 与 Better Auth secret。'}
+            {authStatus.oauthConfigured
+              ? "OAuth client 已配置。"
+              : "还需要配置 Cloudflare OAuth Client secret 与 Better Auth secret。"}
           </p>
 
           <div className="mt-10 flex items-center justify-between border-t border-border pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
@@ -128,5 +132,5 @@ function LoginPage() {
         </div>
       </section>
     </main>
-  )
+  );
 }

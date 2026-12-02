@@ -10,8 +10,8 @@
     {
       "binding": "LOOMA_DB",
       "database_name": "looma-db",
-      "database_id": "00000000-0000-0000-0000-000000000000"
-    }
+      "database_id": "00000000-0000-0000-0000-000000000000",
+    },
   ],
   "r2_buckets": [{ "binding": "LOOMA_BLOBS", "bucket_name": "looma-blobs" }],
   "vars": {
@@ -19,6 +19,6 @@
     "CLOUDFLARE_OAUTH_CLIENT_ID": "aaa42658e1b8e4a7cc1a506455e4391c",
     "CLOUDFLARE_ACCOUNT_ID": "",
     "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000",
-    "R2_BUCKET_NAME": "looma-blobs"
-  }
+    "R2_BUCKET_NAME": "looma-blobs",
+  },
 }

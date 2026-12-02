@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
   FileText,
@@ -14,79 +14,85 @@ import {
   Sun,
   Table2,
   Upload,
-} from 'lucide-react'
-import { toast } from 'sonner'
-import type { Viewer } from '@/lib/types'
-import { captureNote } from '@/server/functions'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { cn } from '@/lib/utils'
+} from "lucide-react";
+import { toast } from "sonner";
+import type { Viewer } from "@/lib/types";
+import { captureNote } from "@/server/functions";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 
 const nav = [
-  { to: '/inbox', label: 'Inbox', icon: Inbox },
-  { to: '/library', label: 'Library', icon: LayoutGrid },
-  { to: '/search', label: 'Search', icon: Search },
-] as const
+  { to: "/inbox", label: "Inbox", icon: Inbox },
+  { to: "/library", label: "Library", icon: LayoutGrid },
+  { to: "/search", label: "Search", icon: Search },
+] as const;
 
 const collections = [
-  { name: 'Research', icon: FolderOpen, count: 4 },
-  { name: 'Engineering', icon: FileText, count: 3 },
-  { name: 'Personal', icon: Archive, count: 1 },
-]
+  { name: "Research", icon: FolderOpen, count: 4 },
+  { name: "Engineering", icon: FileText, count: 3 },
+  { name: "Personal", icon: Archive, count: 1 },
+];
 
 function useDarkMode() {
-  const [dark, setDark] = useState(false)
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem('looma-theme')
-    const next = stored === 'dark'
-    setDark(next)
-    document.documentElement.classList.toggle('dark', next)
-  }, [])
+    const stored = localStorage.getItem("looma-theme");
+    const next = stored === "dark";
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+  }, []);
 
   function toggle() {
     setDark((current) => {
-      const next = !current
-      localStorage.setItem('looma-theme', next ? 'dark' : 'light')
-      document.documentElement.classList.toggle('dark', next)
-      return next
-    })
+      const next = !current;
+      localStorage.setItem("looma-theme", next ? "dark" : "light");
+      document.documentElement.classList.toggle("dark", next);
+      return next;
+    });
   }
 
-  return { dark, toggle }
+  return { dark, toggle };
 }
 
 export function AppShell({ viewer, children }: { viewer: Viewer; children: ReactNode }) {
-  const { dark, toggle } = useDarkMode()
-  const navigate = useNavigate()
-  const router = useRouter()
-  const pathname = useRouterState({ select: (state) => state.location.pathname })
-  const [query, setQuery] = useState('')
-  const [captureOpen, setCaptureOpen] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
+  const { dark, toggle } = useDarkMode();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [query, setQuery] = useState("");
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const initials = useMemo(
-    () => viewer.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
+    () =>
+      viewer.name
+        .split(/\s+/)
+        .map((part) => part[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase(),
     [viewer.name],
-  )
+  );
 
   async function handleSignOut() {
     if (viewer.demo) {
-      toast.message('Demo workspace 不需要登录', {
-        description: '把 DEMO_MODE 设为 0 并配置 Cloudflare OAuth secret 后即可用真实登录。',
-      })
-      return
+      toast.message("Demo workspace 不需要登录", {
+        description: "把 DEMO_MODE 设为 0 并配置 Cloudflare OAuth secret 后即可用真实登录。",
+      });
+      return;
     }
-    setSigningOut(true)
+    setSigningOut(true);
     try {
-      const { signOut } = await import('@/lib/auth-client')
-      await signOut()
-      await router.invalidate()
-      await navigate({ to: '/login' })
+      const { signOut } = await import("@/lib/auth-client");
+      await signOut();
+      await router.invalidate();
+      await navigate({ to: "/login" });
     } finally {
-      setSigningOut(false)
+      setSigningOut(false);
     }
   }
 
@@ -115,28 +121,31 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 <span className="size-1.5 rounded-full bg-accent" />
                 <span className="truncate text-[13px] font-medium">My Vault</span>
               </div>
-              <Badge variant="outline" className="h-5 border-sidebar-border bg-transparent px-1.5 font-mono text-[9px] uppercase">
-                {viewer.demo ? 'demo' : 'live'}
+              <Badge
+                variant="outline"
+                className="h-5 border-sidebar-border bg-transparent px-1.5 font-mono text-[9px] uppercase"
+              >
+                {viewer.demo ? "demo" : "live"}
               </Badge>
             </div>
           </div>
 
           <nav className="space-y-0.5 px-3">
             {nav.map((item) => {
-              const active = pathname === item.to || pathname.startsWith(`${item.to}/`)
+              const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
               return (
                 <Link
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
-                    active && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground',
+                    "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
                   )}
                 >
                   <item.icon className="size-4 opacity-70" />
                   {item.label}
                 </Link>
-              )
+              );
             })}
           </nav>
 
@@ -153,7 +162,9 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 >
                   <collection.icon className="size-4 opacity-60" />
                   <span className="flex-1">{collection.name}</span>
-                  <span className="font-mono text-[10px] text-sidebar-foreground/35">{collection.count}</span>
+                  <span className="font-mono text-[10px] text-sidebar-foreground/35">
+                    {collection.count}
+                  </span>
                 </Link>
               ))}
             </div>
@@ -166,7 +177,9 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
               </div>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] font-medium">{viewer.name}</div>
-                <div className="truncate font-mono text-[10px] text-sidebar-foreground/40">{viewer.email}</div>
+                <div className="truncate font-mono text-[10px] text-sidebar-foreground/40">
+                  {viewer.email}
+                </div>
               </div>
               <button
                 type="button"
@@ -178,7 +191,10 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
               </button>
             </div>
             <div className="mt-1 flex items-center justify-between px-2">
-              <Link to="/settings" className="text-[11px] text-sidebar-foreground/50 hover:text-sidebar-foreground">
+              <Link
+                to="/settings"
+                className="text-[11px] text-sidebar-foreground/50 hover:text-sidebar-foreground"
+              >
                 Settings
               </Link>
               <button
@@ -187,7 +203,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 disabled={signingOut}
                 className="text-[11px] text-sidebar-foreground/50 hover:text-sidebar-foreground disabled:opacity-50"
               >
-                {viewer.demo ? 'Demo mode' : signingOut ? 'Signing out…' : 'Sign out'}
+                {viewer.demo ? "Demo mode" : signingOut ? "Signing out…" : "Sign out"}
               </button>
             </div>
           </div>
@@ -201,15 +217,17 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
             <div className="hidden items-center gap-2 text-[13px] text-muted-foreground lg:flex">
               <span className="font-mono text-[10px] uppercase tracking-[0.16em]">My Vault</span>
               <span className="text-border">/</span>
-              <span className="capitalize text-foreground">{pathname === '/' ? 'inbox' : pathname.split('/')[1]}</span>
+              <span className="capitalize text-foreground">
+                {pathname === "/" ? "inbox" : pathname.split("/")[1]}
+              </span>
             </div>
 
             <div className="ml-auto flex items-center gap-2">
               <form
                 className="relative hidden sm:block"
                 onSubmit={(event) => {
-                  event.preventDefault()
-                  void navigate({ to: '/search', search: { q: query } })
+                  event.preventDefault();
+                  void navigate({ to: "/search", search: { q: query } });
                 }}
               >
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -234,51 +252,60 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
             </div>
           </header>
 
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+            {children}
+          </main>
         </div>
       </div>
 
       {captureOpen ? <CaptureDialog onClose={() => setCaptureOpen(false)} /> : null}
     </div>
-  )
+  );
 }
 
 function CaptureDialog({ onClose }: { onClose: () => void }) {
-  const router = useRouter()
-  const navigate = useNavigate()
-  const [title, setTitle] = useState('')
-  const [content, setContent] = useState('')
-  const [tags, setTags] = useState('')
-  const [saving, setSaving] = useState(false)
+  const router = useRouter();
+  const navigate = useNavigate();
+  const [title, setTitle] = useState("");
+  const [content, setContent] = useState("");
+  const [tags, setTags] = useState("");
+  const [saving, setSaving] = useState(false);
 
   async function submit(event: React.FormEvent) {
-    event.preventDefault()
+    event.preventDefault();
     if (!content.trim()) {
-      toast.error('写点内容再保存')
-      return
+      toast.error("写点内容再保存");
+      return;
     }
-    setSaving(true)
+    setSaving(true);
     try {
       const item = await captureNote({
         data: {
-          title: title.trim() || content.trim().split('\n')[0]?.slice(0, 80) || 'Untitled note',
+          title: title.trim() || content.trim().split("\n")[0]?.slice(0, 80) || "Untitled note",
           content,
-          tags: tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+          tags: tags
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
         },
-      })
-      toast.success('已保存到 Library')
-      onClose()
-      await router.invalidate()
-      await navigate({ to: '/items/$itemId', params: { itemId: item.id } })
+      });
+      toast.success("已保存到 Library");
+      onClose();
+      await router.invalidate();
+      await navigate({ to: "/items/$itemId", params: { itemId: item.id } });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '保存失败')
+      toast.error(error instanceof Error ? error.message : "保存失败");
     } finally {
-      setSaving(false)
+      setSaving(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center" role="dialog" aria-modal="true">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center"
+      role="dialog"
+      aria-modal="true"
+    >
       <form
         onSubmit={submit}
         className="w-full max-w-lg rounded-lg border border-border bg-card p-5 shadow-xl"
@@ -286,9 +313,15 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Quick capture</h2>
-            <p className="mt-1 text-[12px] text-muted-foreground">Markdown note · 保存后进入 Library</p>
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              Markdown note · 保存后进入 Library
+            </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted"
+          >
             Esc
           </button>
         </div>
@@ -304,7 +337,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
           <Textarea
             value={content}
             onChange={(event) => setContent(event.target.value)}
-            placeholder={'Write something…\n\n支持 Markdown'}
+            placeholder={"Write something…\n\n支持 Markdown"}
             className="min-h-40 resize-y bg-background font-mono text-[13px] leading-6"
           />
           <Input
@@ -321,35 +354,41 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
             Demo data plane · 接入 OAuth 后写入 D1
           </div>
           <div className="flex gap-2">
-            <Button type="button" variant="ghost" size="sm" onClick={onClose} className="h-8 text-[12px]">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onClose}
+              className="h-8 text-[12px]"
+            >
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={saving} className="h-8 text-[12px]">
-              {saving ? 'Saving…' : 'Save note'}
+              {saving ? "Saving…" : "Save note"}
             </Button>
           </div>
         </div>
       </form>
     </div>
-  )
+  );
 }
 
 export function KindBadge({ kind }: { kind: string }) {
   const map: Record<string, { label: string; icon: typeof FileText }> = {
-    note: { label: 'Note', icon: FileText },
-    webpage: { label: 'Web', icon: Archive },
-    document: { label: 'Doc', icon: FileText },
-    image: { label: 'Image', icon: ImageIcon },
-    dataset: { label: 'Data', icon: Table2 },
-    conversation: { label: 'Chat', icon: Sparkles },
-  }
-  const meta = map[kind] ?? { label: kind, icon: FileText }
+    note: { label: "Note", icon: FileText },
+    webpage: { label: "Web", icon: Archive },
+    document: { label: "Doc", icon: FileText },
+    image: { label: "Image", icon: ImageIcon },
+    dataset: { label: "Data", icon: Table2 },
+    conversation: { label: "Chat", icon: Sparkles },
+  };
+  const meta = map[kind] ?? { label: kind, icon: FileText };
   return (
     <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
       <meta.icon className="size-3" />
       {meta.label}
     </span>
-  )
+  );
 }
 
 export function CaptureButton({ onCapture }: { onCapture: () => void }) {
@@ -358,5 +397,5 @@ export function CaptureButton({ onCapture }: { onCapture: () => void }) {
       <Upload className="size-3.5" />
       Capture
     </Button>
-  )
+  );
 }
