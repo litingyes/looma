@@ -1,0 +1,123 @@
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { ArrowRight, Cloud, Database, KeyRound, ShieldCheck } from 'lucide-react'
+import { getViewer } from '@/server/functions'
+import { signInWithCloudflare } from '@/lib/auth-client'
+import { Button } from '@/components/ui/button'
+
+export const Route = createFileRoute('/login')({
+  beforeLoad: async () => {
+    const viewer = await getViewer()
+    if (viewer) throw redirect({ to: '/inbox' })
+  },
+  component: LoginPage,
+})
+
+function LoginPage() {
+  return (
+    <main className="grid min-h-screen bg-background lg:grid-cols-[1.05fr_1fr]">
+      <section className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-[oklch(0.955_0.008_85)] p-10 lg:flex">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(oklch(0.7_0.02_80)_0.6px,transparent_0.6px)] [background-size:18px_18px]" />
+        <div className="relative flex items-center gap-3">
+          <div className="grid size-8 place-items-center rounded-[6px] bg-foreground text-[12px] font-semibold text-background">
+            lo
+          </div>
+          <div>
+            <div className="text-[16px] font-semibold tracking-tight">looma</div>
+            <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+              personal data hub
+            </div>
+          </div>
+        </div>
+
+        <div className="relative max-w-md">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-border bg-background/60 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+            <span className="size-1.5 rounded-full bg-accent" />
+            user-owned infrastructure
+          </div>
+          <h1 className="text-[clamp(2.4rem,4.2vw,4rem)] font-semibold leading-[0.98] tracking-[-0.045em]">
+            Your data.
+            <br />
+            Your infrastructure.
+            <br />
+            <span className="text-accent">Your agents.</span>
+          </h1>
+          <p className="mt-6 max-w-sm text-[14px] leading-6 text-muted-foreground">
+            一个部署在你自己的 Cloudflare 账号里的个人数据中枢。文件、网页、笔记和 Agent
+            上下文，统一保存、搜索、授权和导出。
+          </p>
+        </div>
+
+        <div className="relative grid grid-cols-3 gap-3 text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-2 border-t border-border pt-3">
+            <ShieldCheck className="size-3.5 text-accent" />
+            User-owned
+          </div>
+          <div className="flex items-center gap-2 border-t border-border pt-3">
+            <Database className="size-3.5 text-accent" />
+            Portable
+          </div>
+          <div className="flex items-center gap-2 border-t border-border pt-3">
+            <KeyRound className="size-3.5 text-accent" />
+            Agent-native
+          </div>
+        </div>
+      </section>
+
+      <section className="flex items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-sm">
+          <div className="mb-10 flex items-center gap-3 lg:hidden">
+            <div className="grid size-8 place-items-center rounded-[6px] bg-foreground text-[12px] font-semibold text-background">
+              lo
+            </div>
+            <div className="text-[16px] font-semibold tracking-tight">looma</div>
+          </div>
+
+          <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Sign in
+          </div>
+          <h2 className="mt-2 text-2xl font-semibold tracking-tight">连接你的 Cloudflare</h2>
+          <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
+            登录后，Looma 用你的 OAuth token 代表你访问你账号里的 D1 / R2。数据不经过 Looma
+            的中央数据库。
+          </p>
+
+          <Button
+            className="mt-7 h-10 w-full justify-between rounded-md px-4 text-[13px]"
+            onClick={() => void signInWithCloudflare()}
+          >
+            <span className="flex items-center gap-2">
+              <Cloud className="size-4" />
+              Continue with Cloudflare
+            </span>
+            <ArrowRight className="size-4 opacity-60" />
+          </Button>
+
+          <div className="mt-4 flex items-center justify-center gap-2 text-[11px] text-muted-foreground">
+            <span className="h-px flex-1 bg-border" />
+            <span className="font-mono uppercase tracking-[0.12em]">or</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+
+          <Link
+            to="/inbox"
+            className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-md border border-border bg-background text-[13px] font-medium transition-colors hover:bg-muted"
+          >
+            Open demo workspace
+          </Link>
+
+          <p className="mt-6 text-[11px] leading-5 text-muted-foreground">
+            本地开发可先设置 <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">DEMO_MODE=1</code>
+            。生产环境需要配置 Cloudflare OAuth Client 的 client secret 和 Better Auth secret。
+          </p>
+
+          <div className="mt-10 flex items-center justify-between border-t border-border pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+            <span>v0.1 · self-hosted</span>
+            <a href="https://github.com/litingyes/looma" className="hover:text-foreground">
+              GitHub
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+  )
+}

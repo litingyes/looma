@@ -1,0 +1,236 @@
+import { createFileRoute, Link, notFound } from '@tanstack/react-router'
+import {
+  ArrowLeft,
+  CalendarClock,
+  Download,
+  FileEdit,
+  GitBranch,
+  Link2,
+  MoreHorizontal,
+  Share2,
+  Tag,
+  Trash2,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { getItem } from '@/server/functions'
+import { relativeTime, shortDate } from '@/lib/format'
+import { KindBadge } from '@/components/app-shell'
+import { Markdown } from '@/components/markdown'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+
+export const Route = createFileRoute('/_app/items/$itemId')({
+  loader: async ({ params }) => {
+    const item = await getItem({ data: { id: params.itemId } })
+    if (!item) throw notFound()
+    return item
+  },
+  component: ItemDetailPage,
+  notFoundComponent: ItemNotFound,
+})
+
+function ItemDetailPage() {
+  const item = Route.useLoaderData()
+  const content = item.content.replace(/^#\s+[^\n]*\n+/, '')
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to="/library"
+          className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" />
+          Library
+        </Link>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 gap-1.5 text-[11px]"
+            onClick={() => toast.message('编辑 Sheet 正在接 D1 revision')}
+          >
+            <FileEdit className="size-3.5" />
+            Edit
+          </Button>
+          <Button variant="ghost" size="icon-sm" className="size-8" aria-label="More actions">
+            <MoreHorizontal className="size-4" />
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <article className="min-w-0">
+          <header className="border-b border-border pb-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <KindBadge kind={item.kind} />
+              <span className="text-border">/</span>
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+                {item.collection ?? 'Unsorted'}
+              </span>
+              {item.processingState === 'failed' ? (
+                <Badge variant="outline" className="h-5 border-destructive/30 font-mono text-[9px] uppercase text-destructive">
+                  needs attention
+                </Badge>
+              ) : null}
+            </div>
+            <h1 className="mt-3 max-w-3xl text-[clamp(1.8rem,3vw,2.5rem)] font-semibold leading-[1.08] tracking-[-0.04em]">
+              {item.title}
+            </h1>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarClock className="size-3.5" />
+                Updated {relativeTime(item.updatedAt)}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Link2 className="size-3.5" />
+                {item.source.uri ? (
+                  <a href={item.source.uri} target="_blank" rel="noreferrer" className="hover:text-foreground">
+                    {item.source.label}
+                  </a>
+                ) : (
+                  item.source.label
+                )}
+              </span>
+              <span className="inline-flex items-center gap-1.5 font-mono text-[10px]">
+                {item.id}
+              </span>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {item.tags.map((tag) => (
+                <Badge key={tag} variant="secondary" className="h-5 font-mono text-[9px] uppercase">{tag}</Badge>
+              ))}
+            </div>
+          </header>
+
+          <div className="py-7">
+            {item.content ? (
+              <Markdown>{content}</Markdown>
+            ) : (
+              <div className="flex min-h-48 flex-col items-center justify-center rounded-md border border-dashed text-center">
+                <FileEdit className="size-5 text-muted-foreground/40" />
+                <p className="mt-2 text-[12px] font-medium">这个类型暂时没有文本预览</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">图片/二进制内容通过 R2 Blob 下载。</p>
+              </div>
+            )}
+          </div>
+        </article>
+
+        <aside className="space-y-5 lg:border-l lg:border-border lg:pl-6">
+          <section>
+            <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Source</h2>
+            <div className="mt-3 rounded-md border bg-card p-3">
+              <div className="text-[12px] font-medium">{item.source.label}</div>
+              <div className="mt-1 break-all font-mono text-[10px] leading-5 text-muted-foreground">
+                {item.source.uri ?? 'local / manual capture'}
+              </div>
+              <div className="mt-3 flex items-center gap-1.5">
+                <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">{item.source.type}</Badge>
+                <span className="font-mono text-[10px] text-muted-foreground">{shortDate(item.createdAt)}</span>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <div className="flex items-center justify-between">
+              <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Revisions</h2>
+              <span className="font-mono text-[10px] text-muted-foreground">{item.revisions.length}</span>
+            </div>
+            <div className="mt-3 space-y-0">
+              {item.revisions.map((revision, index) => (
+                <div key={revision.id} className="relative flex gap-3 pb-4 last:pb-0">
+                  {index < item.revisions.length - 1 ? (
+                    <span className="absolute left-[5px] top-3 h-full w-px bg-border" />
+                  ) : null}
+                  <span className="relative mt-1 size-2.5 shrink-0 rounded-full border-2 border-background bg-accent ring-1 ring-accent/30" />
+                  <div className="min-w-0">
+                    <div className="text-[12px] font-medium">{revision.summary}</div>
+                    <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                      {revision.author} · {relativeTime(revision.createdAt)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <Separator />
+
+          <section>
+            <div className="flex items-center justify-between">
+              <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Relations</h2>
+              <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => toast.message('关系编辑器即将接入')}>
+                <Link2 className="size-3.5" />
+              </button>
+            </div>
+            {item.relations.length === 0 ? (
+              <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
+                还没有显式关系。搜索时仍会通过来源和标签关联。
+              </p>
+            ) : (
+              <div className="mt-3 space-y-1.5">
+                {item.relations.map((relation) => (
+                  <div key={relation.id} className="flex items-center gap-2 text-[11px]">
+                    <GitBranch className="size-3 text-muted-foreground" />
+                    <span className="text-muted-foreground">{relation.relation}</span>
+                    <span className="truncate">{relation.title}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <Separator />
+
+          <section className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => toast.success('已复制分享链接')}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Share2 className="size-3.5" />
+              Copy link
+            </button>
+            <button
+              type="button"
+              onClick={() => toast.message('导出为 Markdown')}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Download className="size-3.5" />
+              Export item
+            </button>
+            <button
+              type="button"
+              onClick={() => toast.message('归档需要接入 D1 revision')}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Tag className="size-3.5" />
+              Add to collection
+            </button>
+            <button
+              type="button"
+              onClick={() => toast.error('删除是软删除，v1 暂未开放')}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+              Delete item
+            </button>
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function ItemNotFound() {
+  return (
+    <div className="flex min-h-72 flex-col items-center justify-center text-center">
+      <h1 className="text-lg font-semibold">找不到这条数据</h1>
+      <p className="mt-1 text-[12px] text-muted-foreground">它可能已被删除，或属于另一个 Vault。</p>
+      <Link to="/library" className="mt-4 font-mono text-[11px] text-accent hover:underline">
+        返回 Library
+      </Link>
+    </div>
+  )
+}

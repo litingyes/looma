@@ -1,0 +1,42 @@
+# Looma
+
+Personal Data Hub v0.1 — Better Auth stateless + Cloudflare OAuth + D1/R2.
+
+## Run locally
+
+```bash
+pnpm install
+cp .env.example .env.local
+# fill CLOUDFLARE_OAUTH_CLIENT_SECRET and BETTER_AUTH_SECRET
+pnpm dev
+```
+
+`DEMO_MODE=1` in `.env.local` lets you browse the UI without OAuth. Set it to `0` after the OAuth client secrets are configured.
+
+## Cloudflare OAuth client
+
+- Callback: `http://localhost:3000/api/auth/callback/cloudflare` and `https://<your-domain>/api/auth/callback/cloudflare`
+- Token auth: Client Secret (Basic)
+- Grant: Authorization Code + Refresh Token
+- Scopes: `user-details.read`, `account.read`, `d1.read`, `d1.write`, `workers-r2.read`, `workers-r2.write`, `offline_access`
+
+## Deploy
+
+```bash
+wrangler d1 create looma-db
+wrangler r2 bucket create looma-blobs
+wrangler d1 migrations apply looma-db --remote
+wrangler secret put CLOUDFLARE_OAUTH_CLIENT_SECRET
+wrangler secret put BETTER_AUTH_SECRET
+wrangler deploy
+```
+
+Set the real `database_id`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `R2_BUCKET_NAME` in `wrangler.jsonc` before deploying.
+
+## Current slice
+
+- Better Auth stateless Cloudflare login wiring
+- Demo workspace with Inbox / Library / Search / Item Detail / Settings
+- Supabase-free, auth-DB-free stateless auth
+- D1 data schema and FTS5 migration (`migrations/0001_data.sql`)
+- OAuth DataPlane is the next milestone; current server functions use an in-memory demo adapter.
