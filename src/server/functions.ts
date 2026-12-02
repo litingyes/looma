@@ -29,6 +29,11 @@ export const getViewer = createServerFn({ method: 'GET' }).handler(async (): Pro
   }
 })
 
+export const getAuthStatus = createServerFn({ method: 'GET' }).handler(async () => ({
+  demoMode: process.env.DEMO_MODE === '1',
+  oauthConfigured: Boolean(process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET && process.env.BETTER_AUTH_SECRET),
+}))
+
 export const listItems = createServerFn({ method: 'GET' }).handler(async (): Promise<ItemSummary[]> => {
   await requireViewer()
   return runtimeItems
