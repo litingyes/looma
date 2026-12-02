@@ -1,4 +1,5 @@
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { ArrowRight, Cloud, Database, HardDrive, ShieldCheck } from "lucide-react";
 import { getViewer } from "@/server/functions";
 import { getCloudflareConnection, selectCloudflareAccount } from "@/server/cloudflare-functions";
@@ -62,10 +63,36 @@ function SetupCloudflare() {
           </div>
 
           <div className="grid gap-2 sm:grid-cols-3">
-            <Resource icon={Database} label="D1 database" value="looma-data" />
-            <Resource icon={HardDrive} label="R2 bucket" value="looma-blobs" />
+            <Resource
+              icon={Database}
+              label="D1 database"
+              value={
+                connection.configured
+                  ? connection.d1Configured
+                    ? "configured"
+                    : "missing"
+                  : "demo"
+              }
+            />
+            <Resource icon={HardDrive} label="R2 bucket" value={connection.r2Bucket} />
             <Resource icon={ShieldCheck} label="Auth" value="stateless" />
           </div>
+
+          {connection.configured && !connection.dataConfigured ? (
+            <p className="rounded-md border border-amber-500/25 bg-amber-500/[0.04] p-3 text-[11px] leading-5 text-amber-800 dark:text-amber-300">
+              还没有配置{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+                D1_DATABASE_ID
+              </code>
+              。 先创建 D1 并运行{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+                wrangler d1 migrations apply looma-db --remote
+              </code>
+              ， 再把 database id 写进{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">.env.local</code>
+              。
+            </p>
+          ) : null}
 
           {connection.configured ? (
             <div className="space-y-2">
@@ -86,13 +113,19 @@ function SetupCloudflare() {
                   <button
                     key={account.id}
                     type="button"
+                    disabled={!connection.dataConfigured}
                     onClick={async () => {
-                      await selectCloudflareAccount({
-                        data: { accountId: account.id, accountName: account.name },
-                      });
-                      await navigate({ to: "/inbox" });
+                      try {
+                        await selectCloudflareAccount({
+                          data: { accountId: account.id, accountName: account.name },
+                        });
+                        toast.success(`已连接 ${account.name}`);
+                        await navigate({ to: "/inbox" });
+                      } catch (error) {
+                        toast.error(error instanceof Error ? error.message : "连接失败");
+                      }
                     }}
-                    className="flex w-full items-center justify-between rounded-md border bg-card px-3 py-2 text-left transition-colors hover:border-accent/40 hover:bg-muted/25"
+                    className="flex w-full items-center justify-between rounded-md border bg-card px-3 py-2 text-left transition-colors hover:border-accent/40 hover:bg-muted/25 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <span className="text-[12px] font-medium">{account.name}</span>
                     <span className="font-mono text-[10px] text-muted-foreground">
@@ -129,13 +162,19 @@ function SetupCloudflare() {
         >
           Back
         </Link>
-        <Link
-          to="/inbox"
-          className={buttonVariants({ size: "sm", className: "h-9 gap-2 text-[12px]" })}
-        >
-          Continue to Inbox
-          <ArrowRight className="size-3.5" />
-        </Link>
+        {!connection.configured || connection.selection ? (
+          <Link
+            to="/inbox"
+            className={buttonVariants({ size: "sm", className: "h-9 gap-2 text-[12px]" })}
+          >
+            Continue to Inbox
+            <ArrowRight className="size-3.5" />
+          </Link>
+        ) : (
+          <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+            Select an account first
+          </span>
+        )}
       </div>
     </main>
   );

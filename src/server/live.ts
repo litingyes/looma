@@ -1,0 +1,452 @@
+import type { CloudflareDataPlane } from "./cloudflare";
+import type {
+  InboxJob,
+  ItemDetail,
+  ItemKind,
+  ItemSummary,
+  ProcessingState,
+  RevisionSummary,
+  SourceRef,
+  VaultStats,
+  Zone,
+} from "@/lib/types";
+
+interface ItemRow {
+  id: string;
+  kind: string;
+  zone: string;
+  status: string;
+  processing_state: string;
+  title: string;
+  description: string | null;
+  current_revision_id: string | null;
+  source_id: string | null;
+  source_type: string | null;
+  source_uri: string | null;
+  source_domain: string | null;
+  source_metadata: string | null;
+  tags: string | null;
+  collection: string | null;
+  excerpt: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+interface RevisionRow {
+  id: string;
+  content_format: string;
+  content_text: string | null;
+  content_ref: string | null;
+  change_type: string;
+  change_summary: string;
+  author_id: string;
+  created_at: number;
+}
+
+interface RelationRow {
+  id: string;
+  title: string;
+  kind: string;
+  relation_type: string;
+}
+
+interface JobRow {
+  id: string;
+  item_id: string | null;
+  status: string;
+  error_message: string | null;
+  created_at: number;
+  title: string | null;
+}
+
+const ITEM_SELECT = `
+  SELECT i.id, i.kind, i.zone, i.status, i.processing_state, i.title, i.description,
+         i.current_revision_id, i.created_at, i.updated_at, i.source_id,
+         s.source_type, s.origin_uri AS source_uri, s.domain AS source_domain,
+         s.metadata_json AS source_metadata,
+         (SELECT group_concat(t.name, '|')
+            FROM item_tags it
+            JOIN tags t ON t.vault_id = it.vault_id AND t.id = it.tag_id
+           WHERE it.vault_id = i.vault_id AND it.item_id = i.id) AS tags,
+         (SELECT c.name
+            FROM collection_items ci
+            JOIN collections c ON c.vault_id = ci.vault_id AND c.id = ci.collection_id
+           WHERE ci.vault_id = i.vault_id AND ci.item_id = i.id
+           LIMIT 1) AS collection,
+         COALESCE(NULLIF(i.description, ''), substr(sd.content, 1, 180), '') AS excerpt
+    FROM items i
+    LEFT JOIN sources s ON s.vault_id = i.vault_id AND s.id = i.source_id
+    LEFT JOIN search_documents sd ON sd.item_id = i.id AND sd.vault_id = i.vault_id
+`;
+
+function safeJson(value: string | null): Record<string, unknown> {
+  if (!value) return {};
+  try {
+    return JSON.parse(value) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+function sourceFromRow(row: ItemRow): SourceRef {
+  const metadata = safeJson(row.source_metadata);
+  const type = (row.source_type ?? "manual") as SourceRef["type"];
+  const label =
+    (typeof metadata.label === "string" && metadata.label) ||
+    row.source_domain ||
+    (type === "manual" ? "Manual capture" : type.replace("_", " "));
+  return {
+    type: ["manual", "browser_capture", "file_upload", "api"].includes(type) ? type : "manual",
+    label,
+    uri: row.source_uri ?? undefined,
+  };
+}
+
+function summaryFromRow(row: ItemRow): ItemSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    kind: row.kind as ItemKind,
+    zone: (row.zone || "library") as Zone,
+    status: row.status as ItemSummary["status"],
+    processingState: (row.processing_state || "ready") as ProcessingState,
+    source: sourceFromRow(row),
+    collection: row.collection ?? undefined,
+    tags: row.tags ? row.tags.split("|").filter(Boolean) : [],
+    excerpt: row.excerpt || row.description || "",
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+  };
+}
+
+function excerpt(content: string) {
+  return content.replace(/\s+/g, " ").trim().slice(0, 180);
+}
+
+export async function listLiveItems(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  limit = 200,
+): Promise<ItemSummary[]> {
+  const rows = await plane.query<ItemRow>(
+    `${ITEM_SELECT}
+     WHERE i.vault_id = ? AND i.status = 'active'
+     ORDER BY i.updated_at DESC
+     LIMIT ?`,
+    [vaultId, limit],
+  );
+  return rows.map(summaryFromRow);
+}
+
+export async function getLiveItem(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  itemId: string,
+): Promise<ItemDetail | null> {
+  const [row] = await plane.query<ItemRow>(
+    `${ITEM_SELECT}
+     WHERE i.vault_id = ? AND i.id = ? AND i.status != 'deleted'
+     LIMIT 1`,
+    [vaultId, itemId],
+  );
+  if (!row) return null;
+
+  const revisionRows = await plane.query<RevisionRow>(
+    `SELECT id, content_format, content_text, content_ref, change_type,
+            change_summary, author_id, created_at
+       FROM revisions
+      WHERE vault_id = ? AND item_id = ?
+      ORDER BY created_at DESC`,
+    [vaultId, itemId],
+  );
+
+  const current =
+    revisionRows.find((revision) => revision.id === row.current_revision_id) ?? revisionRows[0];
+  let content = current?.content_text ?? "";
+  if (current?.content_ref) {
+    try {
+      const object = await plane.getObject(current.content_ref);
+      if (object.ok) content = await object.text();
+    } catch {
+      content = "";
+    }
+  }
+
+  const relationRows = await plane.query<RelationRow>(
+    `SELECT r.to_item_id AS id, i.title, i.kind, r.relation_type
+       FROM relations r
+       JOIN items i ON i.vault_id = r.vault_id AND i.id = r.to_item_id
+      WHERE r.vault_id = ? AND r.from_item_id = ? AND r.status = 'accepted'
+      ORDER BY r.created_at DESC
+      LIMIT 20`,
+    [vaultId, itemId],
+  );
+
+  return {
+    ...summaryFromRow(row),
+    content,
+    revisions: revisionRows.map((revision): RevisionSummary => ({
+      id: revision.id,
+      createdAt: Number(revision.created_at),
+      changeType: revision.change_type as RevisionSummary["changeType"],
+      summary: revision.change_summary,
+      author: revision.author_id,
+      format: (revision.content_format || "text/markdown") as RevisionSummary["format"],
+    })),
+    relations: relationRows.map((relations) => ({
+      id: relations.id,
+      title: relations.title,
+      kind: relations.kind as ItemKind,
+      relation: relations.relation_type,
+    })),
+    excerpt: row.excerpt || excerpt(content),
+  };
+}
+
+async function searchIds(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  query: string,
+  limit: number,
+): Promise<string[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  if (trimmed.length >= 3) {
+    try {
+      const match = `"${trimmed.replace(/"/g, '""')}"`;
+      const rows = await plane.query<{ item_id: string }>(
+        `SELECT sd.item_id
+           FROM search_fts
+           JOIN search_documents sd ON sd.rowid = search_fts.rowid
+          WHERE search_fts MATCH ? AND sd.vault_id = ?
+          LIMIT ?`,
+        [match, vaultId, limit],
+      );
+      if (rows.length > 0) return rows.map((row) => row.item_id);
+    } catch {
+      // Fall through to LIKE for CJK / FTS syntax edge cases.
+    }
+  }
+
+  const like = `%${trimmed}%`;
+  const rows = await plane.query<{ item_id: string }>(
+    `SELECT item_id
+       FROM search_documents
+      WHERE vault_id = ? AND (title LIKE ? OR content LIKE ? OR tags LIKE ?)
+      LIMIT ?`,
+    [vaultId, like, like, like, limit],
+  );
+  return rows.map((row) => row.item_id);
+}
+
+export async function searchLiveItems(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  query: string,
+  limit = 50,
+): Promise<{ query: string; items: ItemSummary[] }> {
+  const trimmed = query.trim();
+  if (!trimmed) return { query, items: await listLiveItems(plane, vaultId, limit) };
+
+  const ids = await searchIds(plane, vaultId, trimmed, limit);
+  if (ids.length === 0) return { query, items: [] };
+
+  const placeholders = ids.map(() => "?").join(", ");
+  const rows = await plane.query<ItemRow>(
+    `${ITEM_SELECT}
+     WHERE i.vault_id = ? AND i.status = 'active' AND i.id IN (${placeholders})
+     ORDER BY i.updated_at DESC`,
+    [vaultId, ...ids],
+  );
+  return { query, items: rows.map(summaryFromRow) };
+}
+
+export async function getLiveInbox(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+): Promise<{ jobs: InboxJob[]; recent: ItemSummary[] }> {
+  const [jobs, recent] = await Promise.all([
+    plane.query<JobRow>(
+      `SELECT j.id, j.item_id, j.status, j.error_message, j.created_at, i.title
+         FROM processing_jobs j
+         LEFT JOIN items i ON i.vault_id = j.vault_id AND i.id = j.item_id
+        WHERE j.vault_id = ? AND j.status IN ('queued', 'processing', 'failed')
+        ORDER BY j.created_at DESC
+        LIMIT 20`,
+      [vaultId],
+    ),
+    listLiveItems(plane, vaultId, 5),
+  ]);
+
+  return {
+    jobs: jobs.map((job) => ({
+      id: job.id,
+      itemId: job.item_id ?? "",
+      title: job.title ?? "Processing item",
+      status: (job.status === "succeeded" ? "processing" : job.status) as InboxJob["status"],
+      message: job.error_message ?? (job.status === "processing" ? "处理中" : undefined),
+      createdAt: Number(job.created_at),
+    })),
+    recent,
+  };
+}
+
+export async function getLiveStats(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+): Promise<VaultStats> {
+  const [rows, failed] = await Promise.all([
+    plane.query<{ kind: string; count: number; last: number | null }>(
+      `SELECT kind, count(*) AS count, max(updated_at) AS last
+         FROM items
+        WHERE vault_id = ? AND status = 'active'
+        GROUP BY kind`,
+      [vaultId],
+    ),
+    plane.query<{ count: number }>(
+      `SELECT count(*) AS count FROM processing_jobs WHERE vault_id = ? AND status = 'failed'`,
+      [vaultId],
+    ),
+  ]);
+
+  const count = (kind: string) => Number(rows.find((row) => row.kind === kind)?.count ?? 0);
+  const lastUpdatedAt = Math.max(...rows.map((row) => Number(row.last ?? 0)), 0) || Date.now();
+
+  return {
+    total: rows.reduce((total, row) => total + Number(row.count), 0),
+    notes: count("note"),
+    webpages: count("webpage"),
+    documents: count("document"),
+    images: count("image"),
+    datasets: count("dataset"),
+    failed: Number(failed[0]?.count ?? 0),
+    lastUpdatedAt,
+  };
+}
+
+async function sha256Hex(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export async function captureLiveNote(
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  authorId: string,
+  input: { title: string; content: string; tags?: string[] },
+): Promise<ItemDetail> {
+  const now = Date.now();
+  const title = input.title.trim() || "Untitled note";
+  const content = input.content;
+  const contentHash = await sha256Hex(content);
+  const id = `itm_${crypto.randomUUID().replace(/-/g, "")}`;
+  const sourceId = `src_${crypto.randomUUID().replace(/-/g, "")}`;
+  const revisionId = `rev_${crypto.randomUUID().replace(/-/g, "")}`;
+  const activityId = `act_${crypto.randomUUID().replace(/-/g, "")}`;
+  const tags = Array.from(
+    new Set((input.tags ?? []).map((tag) => tag.trim()).filter(Boolean)),
+  ).slice(0, 20);
+  const finalTags = tags.length > 0 ? tags : ["capture"];
+  const description = excerpt(content);
+
+  const [existingCollection] = await plane.query<{ id: string }>(
+    `SELECT id FROM collections WHERE vault_id = ? AND name = 'Inbox' LIMIT 1`,
+    [vaultId],
+  );
+  const inboxCollectionId = existingCollection?.id ?? "col_inbox";
+
+  const tagRows: Array<{ id: string; name: string }> = [];
+  for (const name of finalTags) {
+    const [existing] = await plane.query<{ id: string }>(
+      `SELECT id FROM tags WHERE vault_id = ? AND name = ? LIMIT 1`,
+      [vaultId, name],
+    );
+    const tagId = existing?.id ?? `tag_${crypto.randomUUID().replace(/-/g, "")}`;
+    if (!existing) {
+      await plane.query(
+        `INSERT INTO tags (id, vault_id, name, color, created_at) VALUES (?, ?, ?, NULL, ?)`,
+        [tagId, vaultId, name, now],
+      );
+    }
+    tagRows.push({ id: tagId, name });
+  }
+
+  const statements = [
+    {
+      sql: `INSERT OR IGNORE INTO vaults (id, name, description, settings_json, status, created_at, updated_at)
+            VALUES (?, 'My Vault', NULL, '{}', 'active', ?, ?)`,
+      params: [vaultId, now, now],
+    },
+    ...(existingCollection
+      ? []
+      : [
+          {
+            sql: `INSERT OR IGNORE INTO collections (id, vault_id, name, description, created_by, created_at, updated_at)
+                  VALUES ('col_inbox', ?, 'Inbox', NULL, ?, ?, ?)`,
+            params: [vaultId, authorId, now, now],
+          },
+        ]),
+    {
+      sql: `INSERT INTO sources
+              (id, vault_id, source_type, origin_uri, domain, captured_at, captured_by, metadata_json, content_hash, parent_source_id, created_at)
+            VALUES (?, ?, 'manual', NULL, NULL, ?, ?, ?, ?, NULL, ?)`,
+      params: [
+        sourceId,
+        vaultId,
+        now,
+        authorId,
+        JSON.stringify({ label: "Quick Capture" }),
+        contentHash,
+        now,
+      ],
+    },
+    {
+      sql: `INSERT INTO items
+              (id, vault_id, kind, schema_id, zone, title, description, current_revision_id, source_id, status, processing_state, created_by, updated_by, created_at, updated_at, deleted_at)
+            VALUES (?, ?, 'note', NULL, 'library', ?, ?, NULL, ?, 'active', 'ready', ?, ?, ?, ?, NULL)`,
+      params: [id, vaultId, title, description, sourceId, authorId, authorId, now, now],
+    },
+    {
+      sql: `INSERT INTO revisions
+              (id, vault_id, item_id, parent_revision_id, content_format, content_text, content_ref, content_hash, metadata_json, change_type, change_summary, author_id, created_at)
+            VALUES (?, ?, ?, NULL, 'text/markdown', ?, NULL, ?, '{}', 'create', 'Quick capture', ?, ?)`,
+      params: [revisionId, vaultId, id, content, contentHash, authorId, now],
+    },
+    {
+      sql: `UPDATE items SET current_revision_id = ?, updated_at = ? WHERE vault_id = ? AND id = ?`,
+      params: [revisionId, now, vaultId, id],
+    },
+    {
+      sql: `INSERT INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(item_id) DO UPDATE SET
+              title = excluded.title,
+              content = excluded.content,
+              tags = excluded.tags,
+              updated_at = excluded.updated_at`,
+      params: [id, vaultId, title, content, finalTags.join(" "), now],
+    },
+    {
+      sql: `INSERT OR IGNORE INTO collection_items (vault_id, collection_id, item_id, added_at)
+            VALUES (?, ?, ?, ?)`,
+      params: [vaultId, inboxCollectionId, id, now],
+    },
+    {
+      sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
+            VALUES (?, ?, ?, 'item.capture', 'item', ?, '{}', ?)`,
+      params: [activityId, vaultId, authorId, id, now],
+    },
+    ...tagRows.map((tag) => ({
+      sql: `INSERT OR IGNORE INTO item_tags (vault_id, item_id, tag_id) VALUES (?, ?, ?)`,
+      params: [vaultId, id, tag.id],
+    })),
+  ];
+
+  await plane.batch(statements);
+  const item = await getLiveItem(plane, vaultId, id);
+  if (!item) throw new Error("Item was written but could not be read back from D1.");
+  return item;
+}

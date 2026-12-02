@@ -217,10 +217,44 @@ export async function getDataPlane(): Promise<CloudflareDataPlane | null> {
   const selection = await readSelection();
   if (!token || !selection) return null;
 
+  const expectedAccount = envValue("CLOUDFLARE_ACCOUNT_ID");
+  if (expectedAccount && expectedAccount !== selection.cloudflareAccountId) {
+    throw new Error(
+      "The selected Cloudflare account does not match CLOUDFLARE_ACCOUNT_ID. Reconnect or update the env var.",
+    );
+  }
+
+  const databaseId = envValue("D1_DATABASE_ID");
+  if (!databaseId) throw new Error("D1_DATABASE_ID is not configured.");
+
   return new CloudflareDataPlane(
     token,
     selection.cloudflareAccountId,
-    envValue("D1_DATABASE_ID"),
+    databaseId,
     envValue("R2_BUCKET_NAME", "looma-blobs"),
+  );
+}
+
+export async function prepareDataPlane(accountId: string): Promise<CloudflareDataPlane> {
+  const token = await getCloudflareAccessToken();
+  if (!token) throw new Error("No Cloudflare access token. Complete OAuth login first.");
+
+  const databaseId = envValue("D1_DATABASE_ID");
+  if (!databaseId) throw new Error("D1_DATABASE_ID is not configured.");
+
+  return new CloudflareDataPlane(
+    token,
+    accountId,
+    databaseId,
+    envValue("R2_BUCKET_NAME", "looma-blobs"),
+  );
+}
+
+export async function ensureVault(plane: CloudflareDataPlane, vaultId: string) {
+  const now = Date.now();
+  await plane.query(
+    `INSERT OR IGNORE INTO vaults (id, name, description, settings_json, status, created_at, updated_at)
+     VALUES (?, 'My Vault', NULL, '{}', 'active', ?, ?)`,
+    [vaultId, now, now],
   );
 }

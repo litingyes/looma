@@ -258,12 +258,14 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
         </div>
       </div>
 
-      {captureOpen ? <CaptureDialog onClose={() => setCaptureOpen(false)} /> : null}
+      {captureOpen ? (
+        <CaptureDialog demo={viewer.demo} onClose={() => setCaptureOpen(false)} />
+      ) : null}
     </div>
   );
 }
 
-function CaptureDialog({ onClose }: { onClose: () => void }) {
+function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }) {
   const router = useRouter();
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
@@ -351,7 +353,7 @@ function CaptureDialog({ onClose }: { onClose: () => void }) {
         <div className="mt-5 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Sparkles className="size-3.5 text-accent" />
-            Demo data plane · 接入 OAuth 后写入 D1
+            {demo ? "Demo data plane · memory" : "Cloudflare DataPlane · D1 / R2"}
           </div>
           <div className="flex gap-2">
             <Button

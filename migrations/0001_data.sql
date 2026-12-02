@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS items (
   title TEXT NOT NULL,
   description TEXT,
   current_revision_id TEXT,
+  source_id TEXT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived', 'deleted')),
   processing_state TEXT NOT NULL DEFAULT 'ready' CHECK (processing_state IN ('ready', 'processing', 'failed')),
   created_by TEXT NOT NULL,
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS items (
   updated_at INTEGER NOT NULL,
   deleted_at INTEGER,
   UNIQUE (vault_id, id),
-  FOREIGN KEY (vault_id) REFERENCES vaults(id)
+  FOREIGN KEY (vault_id) REFERENCES vaults(id),
+  FOREIGN KEY (vault_id, source_id) REFERENCES sources(vault_id, id)
 );
 
 CREATE TABLE IF NOT EXISTS revisions (
@@ -79,6 +81,7 @@ CREATE TABLE IF NOT EXISTS sources (
   content_hash TEXT,
   parent_source_id TEXT,
   created_at INTEGER NOT NULL,
+  UNIQUE (vault_id, id),
   FOREIGN KEY (vault_id) REFERENCES vaults(id),
   FOREIGN KEY (vault_id, parent_source_id) REFERENCES sources(vault_id, id)
 );
@@ -109,6 +112,7 @@ CREATE TABLE IF NOT EXISTS collections (
   created_by TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
+  UNIQUE (vault_id, id),
   UNIQUE (vault_id, name),
   FOREIGN KEY (vault_id) REFERENCES vaults(id)
 );
@@ -130,6 +134,7 @@ CREATE TABLE IF NOT EXISTS tags (
   name TEXT NOT NULL,
   color TEXT,
   created_at INTEGER NOT NULL,
+  UNIQUE (vault_id, id),
   UNIQUE (vault_id, name),
   FOREIGN KEY (vault_id) REFERENCES vaults(id)
 );
