@@ -16,8 +16,10 @@ import {
   getLiveItem,
   getLiveStats,
   listLiveItems,
+  restoreLiveRevision,
   searchLiveItems,
   updateLiveItem,
+  updateLiveMetadata,
 } from "./live";
 
 let runtimeItems: ItemDetail[] = structuredClone(demoItems);
@@ -184,6 +186,51 @@ export const getStats = createServerFn({ method: "GET" }).handler(async (): Prom
     lastUpdatedAt: Math.max(...runtimeItems.map((item) => item.updatedAt)),
   };
 });
+
+export const restoreRevision = createServerFn({ method: "POST" })
+  .validator((data: { id: string; revisionId: string }) => data)
+  .handler(async ({ data }): Promise<ItemDetail> => {
+    const viewer = await requireViewer();
+    const workspace = await getWorkspace();
+    if (workspace.mode === "demo") {
+      throw new Error("Revision restore needs the live D1 workspace.");
+    }
+    return restoreLiveRevision(
+      workspace.plane,
+      workspace.selection.vaultId,
+      data.id,
+      data.revisionId,
+      viewer.id,
+    );
+  });
+
+export const updateItemMetadata = createServerFn({ method: "POST" })
+  .validator(
+    (data: { id: string; title: string; tags: string[]; collection: string | null }) => data,
+  )
+  .handler(async ({ data }): Promise<ItemDetail> => {
+    const viewer = await requireViewer();
+    const workspace = await getWorkspace();
+    if (workspace.mode === "live") {
+      return updateLiveMetadata(workspace.plane, workspace.selection.vaultId, data.id, viewer.id, {
+        title: data.title,
+        tags: data.tags,
+        collection: data.collection,
+      });
+    }
+
+    const existing = runtimeItems.find((item) => item.id === data.id);
+    if (!existing) throw new Error("Item not found.");
+    const updated: ItemDetail = {
+      ...existing,
+      title: data.title.trim() || existing.title,
+      tags: data.tags,
+      collection: data.collection?.trim() || undefined,
+      updatedAt: Date.now(),
+    };
+    runtimeItems = runtimeItems.map((item) => (item.id === data.id ? updated : item));
+    return updated;
+  });
 
 export const updateItemContent = createServerFn({ method: "POST" })
   .validator((data: { id: string; content: string }) => data)

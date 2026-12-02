@@ -19,12 +19,19 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getItem, updateItemContent } from "@/server/functions";
+import {
+  getItem,
+  restoreRevision,
+  updateItemContent,
+  updateItemMetadata,
+} from "@/server/functions";
 import { relativeTime, shortDate } from "@/lib/format";
 import { KindBadge } from "@/components/app-shell";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import type { ItemDetail } from "@/lib/types";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -43,8 +50,23 @@ function ItemDetailPage() {
   const { viewer } = useRouteContext({ from: "/_app" });
   const content = item.content.replace(/^#\s+[^\n]*\n+/, "");
   const hasBlob = item.source.type === "file_upload" && !viewer.demo;
+  const canEditContent = item.kind === "note" || (item.content.length > 0 && item.kind !== "image");
   const [editing, setEditing] = useState(false);
-  const canEdit = item.kind === "note" || (item.content.length > 0 && item.kind !== "image");
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const router = useRouter();
+
+  async function restore(revisionId: string) {
+    setRestoring(revisionId);
+    try {
+      await restoreRevision({ data: { id: item.id, revisionId } });
+      toast.success("已恢复该 revision");
+      await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "恢复失败");
+    } finally {
+      setRestoring(null);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -61,7 +83,6 @@ function ItemDetailPage() {
             variant="outline"
             size="sm"
             className="h-8 gap-1.5 text-[11px]"
-            disabled={!canEdit}
             onClick={() => setEditing(true)}
           >
             <FileEdit className="size-3.5" />
@@ -180,15 +201,32 @@ function ItemDetailPage() {
             </div>
             <div className="mt-3 space-y-0">
               {item.revisions.map((revision, index) => (
-                <div key={revision.id} className="relative flex gap-3 pb-4 last:pb-0">
+                <div
+                  key={revision.id}
+                  className="group/revision relative flex gap-3 pb-4 last:pb-0"
+                >
                   {index < item.revisions.length - 1 ? (
                     <span className="absolute left-[5px] top-3 h-full w-px bg-border" />
                   ) : null}
                   <span className="relative mt-1 size-2.5 shrink-0 rounded-full border-2 border-background bg-accent ring-1 ring-accent/30" />
-                  <div className="min-w-0">
-                    <div className="text-[12px] font-medium">{revision.summary}</div>
-                    <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                      {revision.author} · {relativeTime(revision.createdAt)}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[12px] font-medium">{revision.summary}</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                          {revision.author} · {relativeTime(revision.createdAt)}
+                        </div>
+                      </div>
+                      {!viewer.demo && revision.id !== item.currentRevisionId ? (
+                        <button
+                          type="button"
+                          disabled={restoring === revision.id}
+                          onClick={() => void restore(revision.id)}
+                          className="shrink-0 font-mono text-[9px] uppercase tracking-[0.08em] text-muted-foreground opacity-0 transition-opacity hover:text-accent group-hover/revision:opacity-100"
+                        >
+                          {restoring === revision.id ? "..." : "Restore"}
+                        </button>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -276,32 +314,53 @@ function ItemDetailPage() {
         </aside>
       </div>
 
-      {editing ? <EditDialog item={item} onClose={() => setEditing(false)} /> : null}
+      {editing ? (
+        <EditDialog item={item} canEditContent={canEditContent} onClose={() => setEditing(false)} />
+      ) : null}
     </div>
   );
 }
 
 function EditDialog({
   item,
+  canEditContent,
   onClose,
 }: {
-  item: { id: string; title: string; content: string };
+  item: ItemDetail;
+  canEditContent: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
+  const [title, setTitle] = useState(item.title);
+  const [tags, setTags] = useState(item.tags.join(", "));
+  const [collection, setCollection] = useState(item.collection ?? "");
   const [value, setValue] = useState(item.content);
   const [saving, setSaving] = useState(false);
+  const contentChanged = canEditContent && value !== item.content;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!value.trim()) {
+    if (canEditContent && !value.trim()) {
       toast.error("内容不能为空");
       return;
     }
     setSaving(true);
     try {
-      await updateItemContent({ data: { id: item.id, content: value } });
-      toast.success("已追加新 revision");
+      if (contentChanged) {
+        await updateItemContent({ data: { id: item.id, content: value } });
+      }
+      await updateItemMetadata({
+        data: {
+          id: item.id,
+          title,
+          tags: tags
+            .split(",")
+            .map((tag) => tag.trim())
+            .filter(Boolean),
+          collection: collection.trim() || null,
+        },
+      });
+      toast.success(contentChanged ? "已保存新 revision 和属性" : "已保存属性");
       onClose();
       await router.invalidate();
     } catch (error) {
@@ -325,7 +384,11 @@ function EditDialog({
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Edit item</h2>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              写入一个新的 Revision，旧版本不会被覆盖。
+              {!canEditContent
+                ? "只更新元数据，不改动 R2 原始文件。"
+                : contentChanged
+                  ? "修改正文会追加一个新的 Revision，旧版本不会被覆盖。"
+                  : "只更新元数据；正文没有变化时不会新建 Revision。"}
             </p>
           </div>
           <button
@@ -336,15 +399,57 @@ function EditDialog({
             Esc
           </button>
         </div>
-        <Textarea
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          className="mt-4 min-h-80 resize-y bg-background font-mono text-[13px] leading-6"
-          autoFocus
-        />
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
+              Title
+            </span>
+            <Input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              className="h-9 bg-background"
+            />
+          </label>
+          <label className="space-y-1.5">
+            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
+              Collection
+            </span>
+            <Input
+              value={collection}
+              onChange={(event) => setCollection(event.target.value)}
+              placeholder="Unsorted"
+              className="h-9 bg-background"
+            />
+          </label>
+        </div>
+        <label className="mt-3 block space-y-1.5">
+          <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
+            Tags
+          </span>
+          <Input
+            value={tags}
+            onChange={(event) => setTags(event.target.value)}
+            placeholder="comma separated"
+            className="h-9 bg-background font-mono text-[12px]"
+          />
+        </label>
+        {canEditContent ? (
+          <Textarea
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            className="mt-3 min-h-80 resize-y bg-background font-mono text-[13px] leading-6"
+            autoFocus
+          />
+        ) : (
+          <p className="mt-3 rounded-md border border-dashed p-3 text-[11px] text-muted-foreground">
+            这个条目的正文是 R2 原始文件，只能编辑标题、标签和 collection。
+          </p>
+        )}
         <div className="mt-4 flex items-center justify-between">
           <span className="font-mono text-[10px] text-muted-foreground">
-            {value.length.toLocaleString()} chars · Markdown
+            {canEditContent
+              ? `${value.length.toLocaleString()} chars · Markdown`
+              : "R2 blob · metadata only"}
           </span>
           <div className="flex gap-2">
             <Button
@@ -357,7 +462,7 @@ function EditDialog({
               Cancel
             </Button>
             <Button type="submit" size="sm" disabled={saving} className="h-8 text-[12px]">
-              {saving ? "Saving…" : "Save revision"}
+              {saving ? "Saving…" : contentChanged ? "Save revision" : "Save changes"}
             </Button>
           </div>
         </div>

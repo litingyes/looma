@@ -33,6 +33,7 @@ export interface ItemSummary {
 }
 
 export interface ItemDetail extends ItemSummary {
+  currentRevisionId?: string;
   content: string;
   revisions: RevisionSummary[];
   relations: Array<{ id: string; title: string; kind: ItemKind; relation: string }>;
