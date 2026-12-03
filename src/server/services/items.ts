@@ -17,16 +17,17 @@ import {
 import { requireViewer } from "../session";
 import { getWorkspace } from "../workspace";
 
-export async function listItems(ctx: RequestContext): Promise<ItemSummary[]> {
+export async function listItems(ctx: RequestContext, limit = 200): Promise<ItemSummary[]> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return listLiveItems(workspace.plane, workspace.selection.vaultId);
+    return listLiveItems(workspace.plane, workspace.selection.vaultId, limit);
   }
 
   return demoStore()
     .items.filter((item) => item.status === "active")
     .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, limit)
     .map(demoSummary);
 }
 

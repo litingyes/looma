@@ -1,0 +1,174 @@
+import { z } from "@hono/zod-openapi";
+import type {
+  InboxJob,
+  ItemDetail,
+  ItemSummary,
+  RevisionSummary,
+  SourceRef,
+  VaultStats,
+  Viewer,
+} from "@/lib/types";
+
+export const itemKindSchema = z.enum(["note", "webpage", "document", "image", "dataset"]);
+export const zoneSchema = z.enum(["archive", "library", "workspace"]);
+export const itemStatusSchema = z.enum(["active", "archived", "deleted"]);
+export const processingStateSchema = z.enum(["ready", "processing", "failed"]);
+export const revisionChangeTypeSchema = z.enum(["create", "update", "append", "import", "restore"]);
+export const revisionFormatSchema = z.enum(["text/markdown", "application/json", "text/plain"]);
+
+export const sourceRefSchema = z
+  .object({
+    type: z.enum(["manual", "browser_capture", "file_upload", "api"]),
+    label: z.string(),
+    uri: z.string().optional(),
+  })
+  .openapi("SourceRef") satisfies z.ZodType<SourceRef>;
+
+export const revisionSummarySchema = z
+  .object({
+    id: z.string(),
+    createdAt: z.number().int(),
+    changeType: revisionChangeTypeSchema,
+    summary: z.string(),
+    author: z.string(),
+    format: revisionFormatSchema,
+  })
+  .openapi("RevisionSummary") satisfies z.ZodType<RevisionSummary>;
+
+const itemSummaryObject = z.object({
+  id: z.string(),
+  title: z.string(),
+  kind: itemKindSchema,
+  zone: zoneSchema,
+  status: itemStatusSchema,
+  processingState: processingStateSchema,
+  source: sourceRefSchema,
+  collection: z.string().optional(),
+  tags: z.array(z.string()),
+  excerpt: z.string(),
+  createdAt: z.number().int(),
+  updatedAt: z.number().int(),
+}) satisfies z.ZodType<ItemSummary>;
+
+export const itemSummarySchema = itemSummaryObject.openapi("ItemSummary");
+
+const itemDetailObject = itemSummaryObject.extend({
+  currentRevisionId: z.string().optional(),
+  content: z.string(),
+  revisions: z.array(revisionSummarySchema),
+  relations: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      kind: itemKindSchema,
+      relation: z.string(),
+    }),
+  ),
+}) satisfies z.ZodType<ItemDetail>;
+
+export const itemDetailSchema = itemDetailObject.openapi("ItemDetail");
+
+export const inboxJobSchema = z
+  .object({
+    id: z.string(),
+    itemId: z.string(),
+    title: z.string(),
+    status: z.enum(["queued", "processing", "failed"]),
+    message: z.string().optional(),
+    createdAt: z.number().int(),
+  })
+  .openapi("InboxJob") satisfies z.ZodType<InboxJob>;
+
+export const vaultStatsSchema = z
+  .object({
+    total: z.number().int(),
+    notes: z.number().int(),
+    webpages: z.number().int(),
+    documents: z.number().int(),
+    images: z.number().int(),
+    datasets: z.number().int(),
+    failed: z.number().int(),
+    lastUpdatedAt: z.number().int(),
+  })
+  .openapi("VaultStats") satisfies z.ZodType<VaultStats>;
+
+export const viewerSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    email: z.string(),
+    demo: z.boolean(),
+  })
+  .openapi("Viewer") satisfies z.ZodType<Viewer>;
+
+export const apiErrorSchema = z
+  .object({
+    error: z.object({
+      code: z.string(),
+      message: z.string(),
+      details: z.unknown().optional(),
+    }),
+  })
+  .openapi("ApiError");
+
+export const itemIdParamsSchema = z.object({
+  itemId: z.string().openapi({
+    param: { name: "itemId", in: "path" },
+    example: "itm_01",
+  }),
+});
+
+export const revisionParamsSchema = z.object({
+  itemId: z.string().openapi({
+    param: { name: "itemId", in: "path" },
+    example: "itm_01",
+  }),
+  revisionId: z.string().openapi({
+    param: { name: "revisionId", in: "path" },
+    example: "itm_01_rev_1",
+  }),
+});
+
+export const listItemsQuerySchema = z.object({
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .optional()
+    .openapi({
+      param: { name: "limit", in: "query" },
+      example: 200,
+    }),
+});
+
+export const searchQuerySchema = z.object({
+  q: z
+    .string()
+    .optional()
+    .openapi({ param: { name: "q", in: "query" }, example: "Cloudflare" }),
+});
+
+export const captureNoteInputSchema = z.object({
+  title: z.string().max(200).optional().default(""),
+  content: z.string().min(1),
+  tags: z.array(z.string()).optional(),
+});
+
+export const updateMetadataInputSchema = z.object({
+  title: z.string().max(200),
+  tags: z.array(z.string()).max(20),
+  collection: z.string().nullable(),
+});
+
+export const updateContentInputSchema = z.object({
+  content: z.string().min(1),
+});
+
+export const uploadResponseSchema = z.object({
+  itemId: z.string(),
+});
+
+export const healthResponseSchema = z.object({
+  ok: z.boolean(),
+});

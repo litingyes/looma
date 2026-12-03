@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import test, { beforeEach } from "node:test";
+import { apiApp } from "../src/server/api/app.ts";
+import { resetDemoStore } from "../src/server/demo/store.ts";
+
+beforeEach(() => {
+  process.env.DEMO_MODE = "1";
+  resetDemoStore();
+});
+
+test("health is public", async () => {
+  const response = await apiApp.request("/api/v1/health");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+});
+
+test("demo API lists and creates items", async () => {
+  const list = await apiApp.request("/api/v1/items");
+  assert.equal(list.status, 200);
+  const items = (await list.json()) as Array<{ id: string }>;
+  assert.equal(items.length, 8);
+
+  const created = await apiApp.request("/api/v1/items", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "API test note",
+      content: "Created through Hono.",
+      tags: ["api-test"],
+    }),
+  });
+  assert.equal(created.status, 201);
+  const item = (await created.json()) as { id: string; title: string };
+  assert.equal(item.title, "API test note");
+
+  const detail = await apiApp.request(`/api/v1/items/${item.id}`);
+  assert.equal(detail.status, 200);
+  assert.equal(((await detail.json()) as { content: string }).content, "Created through Hono.");
+});
+
+test("API validates request bodies", async () => {
+  const response = await apiApp.request("/api/v1/items", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ title: "No content" }),
+  });
+  assert.equal(response.status, 400);
+  const body = (await response.json()) as { error: { code: string } };
+  assert.equal(body.error.code, "validation_error");
+});
+
+test("API returns 401 without a session", async () => {
+  process.env.DEMO_MODE = "0";
+  delete process.env.BETTER_AUTH_SECRET;
+  delete process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET;
+
+  const response = await apiApp.request("/api/v1/items");
+  assert.equal(response.status, 401);
+  assert.equal(((await response.json()) as { error: { code: string } }).error.code, "unauthorized");
+});
+
+test("openapi document exposes every operation", async () => {
+  const response = await apiApp.request("/api/openapi.json");
+  assert.equal(response.status, 200);
+  const document = (await response.json()) as {
+    paths: Record<string, Record<string, { operationId?: string }>>;
+  };
+
+  assert.ok(document.paths["/api/v1/items"]);
+  assert.ok(document.paths["/api/v1/items/{itemId}"]);
+  assert.equal(document.paths["/api/v1/items"].get?.operationId, "listItems");
+  assert.equal(document.paths["/api/v1/items"].post?.operationId, "captureNote");
+});

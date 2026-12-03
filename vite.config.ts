@@ -13,10 +13,21 @@ export default defineConfig(({ mode }) => {
     resolve: { tsconfigPaths: true },
     plugins: [tanstackStart(), viteReact(), tailwindcss()],
     lint: {
-      ignorePatterns: ["src/components/ui/**", "src/routeTree.gen.ts"],
+      ignorePatterns: [
+        "src/components/ui/**",
+        "src/routeTree.gen.ts",
+        "src/lib/api/generated/**",
+        "openapi.json",
+      ],
     },
     fmt: {
-      ignorePatterns: ["src/components/ui/**", "src/routeTree.gen.ts", "docs/**"],
+      ignorePatterns: [
+        "src/components/ui/**",
+        "src/routeTree.gen.ts",
+        "src/lib/api/generated/**",
+        "openapi.json",
+        "docs/**",
+      ],
     },
   };
 });
