@@ -2,34 +2,87 @@
 
 Personal Data Hub v0.1 — Better Auth stateless + Cloudflare OAuth + D1/R2.
 
+Looma is a personal data hub that deploys into your own Cloudflare account. Items,
+revisions, search documents and files stay in your D1 / R2; the Worker is a stateless
+UI and API host that acts with your OAuth token.
+
+## Stack
+
+- TanStack Start 1.170 + React 19 + Vite 8
+- Tailwind CSS 4 + Base UI / shadcn `base-nova` (preset `b0`)
+- Better Auth stateless Cloudflare OAuth
+- Hono + `@hono/zod-openapi` for `/api/v1`
+- Orval + TanStack Query generated client
+- Drizzle ORM + a D1 REST adapter
+- Static docs site at `/docs`
+
 ## Run locally
 
 ```bash
 pnpm install
 cp .env.example .env.local
-# fill CLOUDFLARE_OAUTH_CLIENT_SECRET, BETTER_AUTH_SECRET, APP_COOKIE_SECRET
 pnpm dev
 ```
 
-`DEMO_MODE=1` in `.env.local` lets you browse the UI without OAuth. Set it to `0` after the OAuth client secrets are configured.
+`DEMO_MODE=1` in `.env.local` lets you browse and mutate an in-memory workspace
+without OAuth. File upload still needs live D1/R2.
 
 ## Toolchain
 
-`pnpm dev` / `pnpm build` use Vite 8.4. `vp check` / `vp lint` / `vp fmt` use Vite+ 1.8.
+`pnpm dev` / `pnpm build` use Vite 8. `vp check` / `vp lint` / `vp fmt` use Vite+ 1.8.
+pnpm settings live in `pnpm-workspace.yaml`; there is no project `.npmrc`.
 
-Vite+ 1.8's core currently fails to install TanStack Start's dev middleware (`cannot install vite dev server middleware ...`) and returns 404 under `vp dev`. See [docs/phase-0-vite-plus.md](docs/phase-0-vite-plus.md). Vite 8.4 is the working runtime until the upstream fix.
+| Command                  | Purpose                                |
+| ------------------------ | -------------------------------------- |
+| `pnpm dev`               | Vite dev server                        |
+| `pnpm build`             | Build the Worker and prerender `/docs` |
+| `pnpm test`              | Node test runner (`tsx`)               |
+| `pnpm api:spec`          | Generate `openapi.json`                |
+| `pnpm api:generate`      | Generate the Orval client              |
+| `pnpm api:check`         | Fail if generated API files drift      |
+| `pnpm db:generate`       | Generate a Drizzle schema diff         |
+| `pnpm db:migrate:local`  | Apply D1 migrations locally            |
+| `pnpm db:migrate:remote` | Apply D1 migrations remotely           |
+
+## Architecture
+
+```text
+Browser
+├── /docs/*                SSG (prerendered at build)
+├── SSR loaders            TanStack server functions
+└── browser mutations      Orval client + React Query
+                              │
+                              ▼
+src/server.ts (custom server entry)
+├── /api/v1/*              Hono + OpenAPI
+├── /api/openapi.json      OpenAPI 3.1
+└── everything else        TanStack Start SSR
+                              │
+                              ▼
+shared services
+├── demo store             DEMO_MODE=1
+└── live data plane
+    ├── Drizzle / D1 REST adapter
+    └── R2 object API
+```
+
+SSR loaders and the Hono API share `src/server/services/*`; there is one business
+logic path. Browser mutations use the generated client. D1 writes keep using D1
+batch for atomicity; Drizzle transactions are not used over the REST transport.
+
+See [docs/architecture.md](/docs/architecture) and the [docs site](/docs) for details.
 
 ## Live data plane
 
-For live D1/R2, create the resources and apply the schema:
+Create D1/R2 and apply the baseline migration:
 
 ```bash
-wrangler d1 create looma-db
-wrangler d1 migrations apply looma-db --remote
-wrangler r2 bucket create looma-blobs
+pnpm exec wrangler d1 create looma-db
+pnpm exec wrangler r2 bucket create looma-blobs
+pnpm db:migrate:remote
 ```
 
-Then add to `.env.local`:
+Then set in `.env.local`:
 
 ```bash
 CLOUDFLARE_ACCOUNT_ID=<account id>
@@ -37,37 +90,61 @@ D1_DATABASE_ID=<database id>
 R2_BUCKET_NAME=looma-blobs
 ```
 
-Restart `pnpm dev`. After OAuth login, `/setup/cloudflare` lists your accounts; selecting one writes the encrypted `looma_cf` cookie. Content then goes through the D1/R2 REST data plane. With `DEMO_MODE=1`, the app uses in-memory demo data and never calls D1.
+Restart `pnpm dev`, sign in with Cloudflare, and open `/setup/cloudflare` to select
+an account. The encrypted `looma_cf` cookie stores the selection; the OAuth token
+never reaches the browser.
+
+## Database
+
+`migrations/0001_data.sql` is the deployed D1 baseline, including FTS5 and immutable
+revision triggers. `src/server/db/schema.ts` is the typed Drizzle schema. `drizzle/`
+is a schema-diff workspace; reviewed SQL is copied into the next `migrations/000N`
+file and applied with Wrangler. Do not run `drizzle-kit migrate` against a user D1.
+
+See [docs/database.md](/docs/database).
+
+## API
+
+The contract source is `src/server/api/routes.ts` plus `schemas.ts`.
+
+```bash
+pnpm api:spec
+pnpm api:generate
+```
+
+`/api/openapi.json` serves the same document at runtime. Session cookies are the
+only authentication mechanism in v1; agent tokens and MCP are a later milestone.
 
 ## Cloudflare OAuth client
 
-- Callback: `http://localhost:3000/api/auth/callback/cloudflare` and `https://<your-domain>/api/auth/callback/cloudflare`
+- Callback: `http://localhost:3000/api/auth/callback/cloudflare` and
+  `https://<your-domain>/api/auth/callback/cloudflare`
 - Token auth: Client Secret (Basic)
 - Grant: Authorization Code + Refresh Token
-- Scopes: `user-details.read`, `account.read`, `d1.read`, `d1.write`, `workers-r2.read`, `workers-r2.write`, `offline_access`
+- Scopes: `user-details.read`, `account.read`, `d1.read`, `d1.write`,
+  `workers-r2.read`, `workers-r2.write`, `offline_access`
 
 ## Deploy
 
 ```bash
-wrangler d1 create looma-db
-wrangler r2 bucket create looma-blobs
-wrangler d1 migrations apply looma-db --remote
-wrangler secret put CLOUDFLARE_OAUTH_CLIENT_SECRET
-wrangler secret put BETTER_AUTH_SECRET
-wrangler deploy
+pnpm exec wrangler d1 create looma-db
+pnpm exec wrangler r2 bucket create looma-blobs
+pnpm db:migrate:remote
+pnpm exec wrangler secret put CLOUDFLARE_OAUTH_CLIENT_SECRET
+pnpm exec wrangler secret put BETTER_AUTH_SECRET
+pnpm build
+pnpm exec wrangler deploy
 ```
 
-Set the real `database_id`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, and `R2_BUCKET_NAME` in `wrangler.jsonc` before deploying.
+Set the real `database_id`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and
+`R2_BUCKET_NAME` in `wrangler.jsonc` before deploying.
 
 ## Current slice
 
-- Better Auth stateless Cloudflare login wiring
+- Stateless Better Auth Cloudflare login; no auth database
 - Demo workspace with Inbox / Library / Search / Item Detail / Settings
-- Supabase-free, auth-DB-free stateless auth
-- D1 data schema and FTS5 migration (`migrations/0001_data.sql`)
-- Live D1/R2 OAuth data plane for list / detail / search / capture / stats
-- R2 file upload + authenticated download, image preview
-- Append-only Revision editor + restore
-- Title / tags / collection metadata editing
-- In-memory demo adapter when `DEMO_MODE=1`
-- Account selection + encrypted `looma_cf` cookie + first vault bootstrap
+- D1 schema with FTS5 and immutable revisions
+- Live D1/R2 OAuth data plane
+- Typed `/api/v1` contract and Orval generated client
+- Drizzle schema and D1 REST adapter
+- Public docs site with build-time static prerendering

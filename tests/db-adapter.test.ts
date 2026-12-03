@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { sql } from "drizzle-orm";
 import type { CloudflareDataPlane } from "../src/server/cloudflare.ts";
 import { createDb } from "../src/server/db/client.ts";
 import { vaults } from "../src/server/db/schema.ts";
@@ -63,4 +64,14 @@ test("drizzle writes through the D1 adapter", async () => {
     .onConflictDoNothing();
 
   assert.ok(calls.some((call) => /insert into/i.test(call.sql)));
+});
+
+test("drizzle raw reads keep bound parameters", async () => {
+  const { plane, calls } = mockPlane();
+  const db = createDb(plane);
+
+  await db.all<{ id: string }>(sql`select id from vaults where id = ${"vault_default"}`);
+
+  assert.match(calls[0]!.sql, /select id from vaults/i);
+  assert.deepEqual(calls[0]!.params, ["vault_default"]);
 });
