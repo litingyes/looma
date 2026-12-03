@@ -11,11 +11,14 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppLibraryRouteImport } from './routes/_app.library'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as DocsIndexRouteImport } from './routes/docs.index'
+import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
 import { Route as SetupCloudflareRouteImport } from './routes/setup.cloudflare'
 import { Route as AppItemsItemIdRouteImport } from './routes/_app.items.$itemId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -27,6 +30,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -54,6 +62,16 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const DocsIndexRoute = DocsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DocsRoute,
+} as any)
+const DocsSlugRoute = DocsSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => DocsRoute,
+} as any)
 const SetupCloudflareRoute = SetupCloudflareRouteImport.update({
   id: '/setup/cloudflare',
   path: '/setup/cloudflare',
@@ -72,12 +90,15 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRoute
   '/inbox': typeof AppInboxRoute
   '/library': typeof AppLibraryRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
+  '/docs/$slug': typeof DocsSlugRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
+  '/docs/': typeof DocsIndexRoute
   '/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -88,7 +109,9 @@ export interface FileRoutesByTo {
   '/library': typeof AppLibraryRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
+  '/docs/$slug': typeof DocsSlugRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
+  '/docs': typeof DocsIndexRoute
   '/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -96,12 +119,15 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/docs': typeof DocsRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/library': typeof AppLibraryRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/docs/$slug': typeof DocsSlugRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
+  '/docs/': typeof DocsIndexRoute
   '/_app/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -109,12 +135,15 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/docs'
     | '/login'
     | '/inbox'
     | '/library'
     | '/search'
     | '/settings'
+    | '/docs/$slug'
     | '/setup/cloudflare'
+    | '/docs/'
     | '/items/$itemId'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
@@ -125,19 +154,24 @@ export interface FileRouteTypes {
     | '/library'
     | '/search'
     | '/settings'
+    | '/docs/$slug'
     | '/setup/cloudflare'
+    | '/docs'
     | '/items/$itemId'
     | '/api/auth/$'
   id:
     | '__root__'
     | '/'
     | '/_app'
+    | '/docs'
     | '/login'
     | '/_app/inbox'
     | '/_app/library'
     | '/_app/search'
     | '/_app/settings'
+    | '/docs/$slug'
     | '/setup/cloudflare'
+    | '/docs/'
     | '/_app/items/$itemId'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -145,6 +179,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRoute
   SetupCloudflareRoute: typeof SetupCloudflareRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -164,6 +199,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -200,6 +242,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/docs/': {
+      id: '/docs/'
+      path: '/'
+      fullPath: '/docs/'
+      preLoaderRoute: typeof DocsIndexRouteImport
+      parentRoute: typeof DocsRoute
+    }
+    '/docs/$slug': {
+      id: '/docs/$slug'
+      path: '/$slug'
+      fullPath: '/docs/$slug'
+      preLoaderRoute: typeof DocsSlugRouteImport
+      parentRoute: typeof DocsRoute
     }
     '/setup/cloudflare': {
       id: '/setup/cloudflare'
@@ -243,9 +299,22 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface DocsRouteChildren {
+  DocsSlugRoute: typeof DocsSlugRoute
+  DocsIndexRoute: typeof DocsIndexRoute
+}
+
+const DocsRouteChildren: DocsRouteChildren = {
+  DocsSlugRoute: DocsSlugRoute,
+  DocsIndexRoute: DocsIndexRoute,
+}
+
+const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRoute,
   SetupCloudflareRoute: SetupCloudflareRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

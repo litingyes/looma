@@ -1,3 +1,10 @@
+---
+title: Vite+ compatibility
+description: Vite 8.4 与 Vite+ 1.8 的兼容性记录。
+section: Development
+order: 40
+---
+
 # Phase 0: Vite+ / TanStack Start compatibility
 
 ## Result

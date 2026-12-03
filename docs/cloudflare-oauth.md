@@ -1,3 +1,10 @@
+---
+title: Cloudflare OAuth
+description: 创建 OAuth client、配置 scopes 和本地/线上回调。
+section: Setup
+order: 10
+---
+
 # Cloudflare OAuth client
 
 Dashboard → Manage Account → OAuth clients → Create client.

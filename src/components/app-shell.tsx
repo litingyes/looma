@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   Archive,
+  BookOpen,
   FileText,
   FolderOpen,
   Image as ImageIcon,
@@ -30,6 +31,7 @@ const nav = [
   { to: "/inbox", label: "Inbox", icon: Inbox },
   { to: "/library", label: "Library", icon: LayoutGrid },
   { to: "/search", label: "Search", icon: Search },
+  { to: "/docs", label: "Docs", icon: BookOpen },
 ] as const;
 
 const collections = [

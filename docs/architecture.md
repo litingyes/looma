@@ -1,3 +1,10 @@
+---
+title: Architecture
+description: Looma 的数据边界、请求流和部署形态。
+section: Concepts
+order: 20
+---
+
 # Looma architecture (v0.1)
 
 ```text

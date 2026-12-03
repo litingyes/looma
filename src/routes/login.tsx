@@ -125,9 +125,14 @@ function LoginPage() {
 
           <div className="mt-10 flex items-center justify-between border-t border-border pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
             <span>v0.1 · self-hosted</span>
-            <a href="https://github.com/litingyes/looma" className="hover:text-foreground">
-              GitHub
-            </a>
+            <span className="flex items-center gap-3">
+              <Link to="/docs" className="hover:text-foreground">
+                Docs
+              </Link>
+              <a href="https://github.com/litingyes/looma" className="hover:text-foreground">
+                GitHub
+              </a>
+            </span>
           </div>
         </div>
       </section>

@@ -11,13 +11,25 @@ export default defineConfig(({ mode }) => {
 
   return {
     resolve: { tsconfigPaths: true },
-    plugins: [tanstackStart(), viteReact(), tailwindcss()],
+    plugins: [
+      tanstackStart({
+        prerender: {
+          enabled: true,
+          crawlLinks: true,
+          filter: ({ path }) => path === "/docs" || path.startsWith("/docs/"),
+          failOnError: true,
+        },
+      }),
+      viteReact(),
+      tailwindcss(),
+    ],
     lint: {
       ignorePatterns: [
         "src/components/ui/**",
         "src/routeTree.gen.ts",
         "src/lib/api/generated/**",
         "openapi.json",
+        "drizzle/**",
       ],
     },
     fmt: {
@@ -26,6 +38,7 @@ export default defineConfig(({ mode }) => {
         "src/routeTree.gen.ts",
         "src/lib/api/generated/**",
         "openapi.json",
+        "drizzle/**",
         "docs/**",
       ],
     },
