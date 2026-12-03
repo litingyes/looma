@@ -4,15 +4,11 @@ import type { InboxJob, ItemDetail, ItemSummary, VaultStats, Viewer } from "@/li
 import { serverRequestContext } from "./context";
 import { ApiError } from "./errors";
 import {
-  captureNote as captureNoteService,
   getInbox as getInboxService,
   getItem as getItemService,
   getStats as getStatsService,
   listItems as listItemsService,
-  restoreRevision as restoreRevisionService,
   searchItems as searchItemsService,
-  updateItemContent as updateItemContentService,
-  updateItemMetadata as updateItemMetadataService,
 } from "./services/items";
 import { getViewer as getViewerService } from "./session";
 import { getWorkspaceStatus as getWorkspaceStatusService } from "./workspace";
@@ -67,35 +63,3 @@ export const getInbox = createServerFn({ method: "GET" }).handler(
 export const getStats = createServerFn({ method: "GET" }).handler(async (): Promise<VaultStats> =>
   withUiAuth(() => getStatsService(serverRequestContext())),
 );
-
-export const restoreRevision = createServerFn({ method: "POST" })
-  .validator((data: { id: string; revisionId: string }) => data)
-  .handler(async ({ data }): Promise<ItemDetail> =>
-    withUiAuth(() => restoreRevisionService(serverRequestContext(), data.id, data.revisionId)),
-  );
-
-export const updateItemMetadata = createServerFn({ method: "POST" })
-  .validator(
-    (data: { id: string; title: string; tags: string[]; collection: string | null }) => data,
-  )
-  .handler(async ({ data }): Promise<ItemDetail> =>
-    withUiAuth(() =>
-      updateItemMetadataService(serverRequestContext(), data.id, {
-        title: data.title,
-        tags: data.tags,
-        collection: data.collection,
-      }),
-    ),
-  );
-
-export const updateItemContent = createServerFn({ method: "POST" })
-  .validator((data: { id: string; content: string }) => data)
-  .handler(async ({ data }): Promise<ItemDetail> =>
-    withUiAuth(() => updateItemContentService(serverRequestContext(), data.id, data.content)),
-  );
-
-export const captureNote = createServerFn({ method: "POST" })
-  .validator((data: { title: string; content: string; tags?: string[] }) => data)
-  .handler(async ({ data }): Promise<ItemDetail> =>
-    withUiAuth(() => captureNoteService(serverRequestContext(), data)),
-  );

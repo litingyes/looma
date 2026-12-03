@@ -30,8 +30,9 @@ apiApp.use("/api/v1/*", async (c, next) => {
   }
 
   const origin = c.req.header("origin");
-  const allowed = process.env.APP_ORIGIN;
-  if (origin && allowed && origin !== allowed) {
+  const requestOrigin = new URL(c.req.url).origin;
+  const allowed = new Set([requestOrigin, process.env.APP_ORIGIN].filter(Boolean));
+  if (origin && !allowed.has(origin)) {
     return c.json(
       { error: { code: "origin_not_allowed", message: "Origin is not allowed." } },
       403,

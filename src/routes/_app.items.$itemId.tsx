@@ -19,12 +19,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { getItem } from "@/server/functions";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  getItem,
-  restoreRevision,
-  updateItemContent,
-  updateItemMetadata,
-} from "@/server/functions";
+  useRestoreItemRevision,
+  useUpdateItemContent,
+  useUpdateItemMetadata,
+} from "@/lib/api/generated/items/items";
 import { relativeTime, shortDate } from "@/lib/format";
 import { KindBadge } from "@/components/app-shell";
 import { Markdown } from "@/components/markdown";
@@ -54,12 +55,15 @@ function ItemDetailPage() {
   const [editing, setEditing] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const restoreRevisionMutation = useRestoreItemRevision();
 
   async function restore(revisionId: string) {
     setRestoring(revisionId);
     try {
-      await restoreRevision({ data: { id: item.id, revisionId } });
+      await restoreRevisionMutation.mutateAsync({ itemId: item.id, revisionId });
       toast.success("已恢复该 revision");
+      await queryClient.invalidateQueries();
       await router.invalidate();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "恢复失败");
@@ -151,7 +155,7 @@ function ItemDetailPage() {
           <div className="py-7">
             {item.kind === "image" && hasBlob ? (
               <img
-                src={`/api/items/${item.id}/blob`}
+                src={`/api/v1/items/${item.id}/blob`}
                 alt={item.title}
                 className="max-h-[560px] w-auto max-w-full rounded-md border bg-muted/20 object-contain"
               />
@@ -279,7 +283,7 @@ function ItemDetailPage() {
             </button>
             {hasBlob ? (
               <a
-                href={`/api/items/${item.id}/blob`}
+                href={`/api/v1/items/${item.id}/blob`}
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <Download className="size-3.5" />
@@ -331,6 +335,9 @@ function EditDialog({
   onClose: () => void;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const updateContentMutation = useUpdateItemContent();
+  const updateMetadataMutation = useUpdateItemMetadata();
   const [title, setTitle] = useState(item.title);
   const [tags, setTags] = useState(item.tags.join(", "));
   const [collection, setCollection] = useState(item.collection ?? "");
@@ -347,11 +354,14 @@ function EditDialog({
     setSaving(true);
     try {
       if (contentChanged) {
-        await updateItemContent({ data: { id: item.id, content: value } });
+        await updateContentMutation.mutateAsync({
+          itemId: item.id,
+          data: { content: value },
+        });
       }
-      await updateItemMetadata({
+      await updateMetadataMutation.mutateAsync({
+        itemId: item.id,
         data: {
-          id: item.id,
           title,
           tags: tags
             .split(",")
@@ -362,6 +372,7 @@ function EditDialog({
       });
       toast.success(contentChanged ? "已保存新 revision 和属性" : "已保存属性");
       onClose();
+      await queryClient.invalidateQueries();
       await router.invalidate();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "保存失败");

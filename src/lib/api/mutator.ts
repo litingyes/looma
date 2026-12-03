@@ -19,8 +19,8 @@ interface ApiErrorPayload {
 }
 
 function baseUrl() {
-  if (import.meta.env.VITE_APP_ORIGIN) return import.meta.env.VITE_APP_ORIGIN;
   if (typeof window !== "undefined") return window.location.origin;
+  if (import.meta.env.VITE_APP_ORIGIN) return import.meta.env.VITE_APP_ORIGIN;
   return "http://localhost:3000";
 }
 
@@ -48,12 +48,13 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     );
   }
 
-  if (response.status === 204) return undefined as T;
-
   const contentType = response.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
-    return (await response.json()) as T;
-  }
+  const data =
+    response.status === 204
+      ? undefined
+      : contentType.includes("application/json")
+        ? await response.json()
+        : await response.blob();
 
-  return (await response.blob()) as T;
+  return { data, status: response.status, headers: response.headers } as T;
 }

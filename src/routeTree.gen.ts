@@ -16,11 +16,9 @@ import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppLibraryRouteImport } from './routes/_app.library'
 import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
-import { Route as ApiUploadRouteImport } from './routes/api/upload'
 import { Route as SetupCloudflareRouteImport } from './routes/setup.cloudflare'
 import { Route as AppItemsItemIdRouteImport } from './routes/_app.items.$itemId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as ApiItemsItemIdBlobRouteImport } from './routes/api/items/$itemId/blob'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -56,11 +54,6 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
-const ApiUploadRoute = ApiUploadRouteImport.update({
-  id: '/api/upload',
-  path: '/api/upload',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SetupCloudflareRoute = SetupCloudflareRouteImport.update({
   id: '/setup/cloudflare',
   path: '/setup/cloudflare',
@@ -76,11 +69,6 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiItemsItemIdBlobRoute = ApiItemsItemIdBlobRouteImport.update({
-  id: '/api/items/$itemId/blob',
-  path: '/api/items/$itemId/blob',
-  getParentRoute: () => rootRouteImport,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -89,11 +77,9 @@ export interface FileRoutesByFullPath {
   '/library': typeof AppLibraryRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
-  '/api/upload': typeof ApiUploadRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
   '/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/items/$itemId/blob': typeof ApiItemsItemIdBlobRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -102,11 +88,9 @@ export interface FileRoutesByTo {
   '/library': typeof AppLibraryRoute
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
-  '/api/upload': typeof ApiUploadRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
   '/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/items/$itemId/blob': typeof ApiItemsItemIdBlobRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -117,11 +101,9 @@ export interface FileRoutesById {
   '/_app/library': typeof AppLibraryRoute
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
-  '/api/upload': typeof ApiUploadRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
   '/_app/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/api/items/$itemId/blob': typeof ApiItemsItemIdBlobRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -132,11 +114,9 @@ export interface FileRouteTypes {
     | '/library'
     | '/search'
     | '/settings'
-    | '/api/upload'
     | '/setup/cloudflare'
     | '/items/$itemId'
     | '/api/auth/$'
-    | '/api/items/$itemId/blob'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -145,11 +125,9 @@ export interface FileRouteTypes {
     | '/library'
     | '/search'
     | '/settings'
-    | '/api/upload'
     | '/setup/cloudflare'
     | '/items/$itemId'
     | '/api/auth/$'
-    | '/api/items/$itemId/blob'
   id:
     | '__root__'
     | '/'
@@ -159,21 +137,17 @@ export interface FileRouteTypes {
     | '/_app/library'
     | '/_app/search'
     | '/_app/settings'
-    | '/api/upload'
     | '/setup/cloudflare'
     | '/_app/items/$itemId'
     | '/api/auth/$'
-    | '/api/items/$itemId/blob'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
-  ApiUploadRoute: typeof ApiUploadRoute
   SetupCloudflareRoute: typeof SetupCloudflareRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
-  ApiItemsItemIdBlobRoute: typeof ApiItemsItemIdBlobRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -227,13 +201,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/api/upload': {
-      id: '/api/upload'
-      path: '/api/upload'
-      fullPath: '/api/upload'
-      preLoaderRoute: typeof ApiUploadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/setup/cloudflare': {
       id: '/setup/cloudflare'
       path: '/setup/cloudflare'
@@ -253,13 +220,6 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/items/$itemId/blob': {
-      id: '/api/items/$itemId/blob'
-      path: '/api/items/$itemId/blob'
-      fullPath: '/api/items/$itemId/blob'
-      preLoaderRoute: typeof ApiItemsItemIdBlobRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -287,10 +247,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
-  ApiUploadRoute: ApiUploadRoute,
   SetupCloudflareRoute: SetupCloudflareRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
-  ApiItemsItemIdBlobRoute: ApiItemsItemIdBlobRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -17,7 +17,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Viewer } from "@/lib/types";
-import { captureNote } from "@/server/functions";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCaptureNote } from "@/lib/api/generated/items/items";
+import { useUploadFile } from "@/lib/api/generated/uploads/uploads";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -268,6 +270,9 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
 function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }) {
   const router = useRouter();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const captureNoteMutation = useCaptureNote();
+  const uploadFileMutation = useUploadFile();
   const [mode, setMode] = useState<"note" | "upload">("note");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -287,7 +292,7 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
     }
     setSaving(true);
     try {
-      const item = await captureNote({
+      const result = await captureNoteMutation.mutateAsync({
         data: {
           title: title.trim() || content.trim().split("\n")[0]?.slice(0, 80) || "Untitled note",
           content,
@@ -297,10 +302,12 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
             .filter(Boolean),
         },
       });
+      if (result.status !== 201) throw new Error("保存失败");
       toast.success("已保存到 Library");
       onClose();
+      await queryClient.invalidateQueries();
       await router.invalidate();
-      await navigate({ to: "/items/$itemId", params: { itemId: item.id } });
+      await navigate({ to: "/items/$itemId", params: { itemId: result.data.id } });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "保存失败");
     } finally {
@@ -319,20 +326,13 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
     }
     setSaving(true);
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const response = await fetch("/api/upload", { method: "POST", body: form });
-      const payload = (await response.json().catch(() => ({}))) as {
-        itemId?: string;
-        error?: string;
-      };
-      if (!response.ok || !payload.itemId) {
-        throw new Error(payload.error || "上传失败");
-      }
+      const result = await uploadFileMutation.mutateAsync({ data: { file } });
+      if (result.status !== 201) throw new Error("上传失败");
       toast.success("文件已写入 R2 / D1");
       onClose();
+      await queryClient.invalidateQueries();
       await router.invalidate();
-      await navigate({ to: "/items/$itemId", params: { itemId: payload.itemId } });
+      await navigate({ to: "/items/$itemId", params: { itemId: result.data.itemId } });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "上传失败");
     } finally {
