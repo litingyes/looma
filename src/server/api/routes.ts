@@ -2,12 +2,16 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
   apiErrorSchema,
   captureNoteInputSchema,
+  contextPackageSchema,
+  contextQuerySchema,
   healthResponseSchema,
   inboxJobSchema,
   itemDetailSchema,
   itemIdParamsSchema,
+  itemRelationSchema,
   itemSummarySchema,
   listItemsQuerySchema,
+  relationsQuerySchema,
   revisionParamsSchema,
   searchQuerySchema,
   updateContentInputSchema,
@@ -25,6 +29,10 @@ const errorResponses = {
     description: "Authentication required",
     content: { "application/json": { schema: apiErrorSchema } },
   },
+  403: {
+    description: "Agent scope is not sufficient",
+    content: { "application/json": { schema: apiErrorSchema } },
+  },
   404: {
     description: "Resource not found",
     content: { "application/json": { schema: apiErrorSchema } },
@@ -39,7 +47,7 @@ const errorResponses = {
   },
 } as const;
 
-const secured = [{ cookieAuth: [] }];
+const secured: Array<{ [name: string]: string[] }> = [{ cookieAuth: [] }, { bearerAuth: [] }];
 
 export const healthRoute = createRoute({
   method: "get",
@@ -108,6 +116,40 @@ export const searchItemsRoute = createRoute({
           }),
         },
       },
+    },
+    ...errorResponses,
+  },
+});
+
+export const getContextRoute = createRoute({
+  method: "get",
+  path: "/api/v1/context",
+  operationId: "getContext",
+  tags: ["search"],
+  summary: "Assemble a citation-rich context package",
+  security: secured,
+  request: { query: contextQuerySchema },
+  responses: {
+    200: {
+      description: "Context package",
+      content: { "application/json": { schema: contextPackageSchema } },
+    },
+    ...errorResponses,
+  },
+});
+
+export const getItemRelationsRoute = createRoute({
+  method: "get",
+  path: "/api/v1/items/{itemId}/relations",
+  operationId: "getItemRelations",
+  tags: ["items"],
+  summary: "List accepted incoming and outgoing relations",
+  security: secured,
+  request: { params: itemIdParamsSchema, query: relationsQuerySchema },
+  responses: {
+    200: {
+      description: "Accepted relations",
+      content: { "application/json": { schema: z.array(itemRelationSchema) } },
     },
     ...errorResponses,
   },
@@ -291,6 +333,8 @@ export const apiRouteDefinitions = [
   listItemsRoute,
   getItemRoute,
   searchItemsRoute,
+  getContextRoute,
+  getItemRelationsRoute,
   getInboxRoute,
   getStatsRoute,
   captureNoteRoute,

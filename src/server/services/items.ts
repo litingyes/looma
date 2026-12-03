@@ -1,5 +1,12 @@
 import { demoSummary } from "@/lib/demo-data";
-import type { InboxJob, ItemDetail, ItemSummary, VaultStats } from "@/lib/types";
+import type {
+  InboxJob,
+  ItemDetail,
+  ItemRelation,
+  ItemSummary,
+  VaultStats,
+  Zone,
+} from "@/lib/types";
 import type { RequestContext } from "../context";
 import { demoStore } from "../demo/store";
 import { ApiError } from "../errors";
@@ -7,6 +14,7 @@ import {
   captureLiveNote,
   getLiveInbox,
   getLiveItem,
+  getLiveRelations,
   getLiveStats,
   listLiveItems,
   restoreLiveRevision,
@@ -17,42 +25,60 @@ import {
 import { requireViewer } from "../session";
 import { getWorkspace } from "../workspace";
 
-export async function listItems(ctx: RequestContext, limit = 200): Promise<ItemSummary[]> {
+function inZones(zone: Zone, zones?: Zone[]) {
+  return !zones?.length || zones.includes(zone);
+}
+
+export async function listItems(
+  ctx: RequestContext,
+  limit = 200,
+  options: { zones?: Zone[] } = {},
+): Promise<ItemSummary[]> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return listLiveItems(workspace.db, workspace.selection.vaultId, limit);
+    return listLiveItems(workspace.db, workspace.selection.vaultId, limit, options.zones);
   }
 
   return demoStore()
-    .items.filter((item) => item.status === "active")
+    .items.filter((item) => item.status === "active" && inZones(item.zone, options.zones))
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, limit)
     .map(demoSummary);
 }
 
-export async function getItem(ctx: RequestContext, id: string): Promise<ItemDetail | null> {
+export async function getItem(
+  ctx: RequestContext,
+  id: string,
+  options: { allowWorkspace?: boolean } = {},
+): Promise<ItemDetail | null> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return getLiveItem(workspace.db, workspace.plane, workspace.selection.vaultId, id);
+    return getLiveItem(workspace.db, workspace.plane, workspace.selection.vaultId, id, options);
   }
-  return demoStore().items.find((item) => item.id === id) ?? null;
+
+  const item = demoStore().items.find(
+    (candidate) =>
+      candidate.id === id && (options.allowWorkspace !== false || candidate.zone !== "workspace"),
+  );
+  return item ?? null;
 }
 
 export async function searchItems(
   ctx: RequestContext,
   query: string,
+  options: { zones?: Zone[] } = {},
 ): Promise<{ query: string; items: ItemSummary[] }> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return searchLiveItems(workspace.db, workspace.selection.vaultId, query);
+    return searchLiveItems(workspace.db, workspace.selection.vaultId, query, 50, options.zones);
   }
 
   const q = query.trim().toLowerCase();
   const items = demoStore()
-    .items.filter((item) => item.status === "active")
+    .items.filter((item) => item.status === "active" && inZones(item.zone, options.zones))
     .filter((item) => {
       if (!q) return true;
       return (
@@ -69,17 +95,25 @@ export async function searchItems(
 
 export async function getInbox(
   ctx: RequestContext,
+  options: { zones?: Zone[] } = {},
 ): Promise<{ jobs: InboxJob[]; recent: ItemSummary[] }> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return getLiveInbox(workspace.db, workspace.selection.vaultId);
+    return getLiveInbox(workspace.db, workspace.selection.vaultId, options.zones);
   }
 
   const store = demoStore();
+  const jobs = options.zones?.length
+    ? store.inbox.filter((job) => {
+        const item = store.items.find((candidate) => candidate.id === job.itemId);
+        return !item || inZones(item.zone, options.zones);
+      })
+    : store.inbox;
   return {
-    jobs: store.inbox,
+    jobs,
     recent: store.items
+      .filter((item) => inZones(item.zone, options.zones))
       .slice()
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .slice(0, 5)
@@ -87,27 +121,82 @@ export async function getInbox(
   };
 }
 
-export async function getStats(ctx: RequestContext): Promise<VaultStats> {
+export async function getStats(
+  ctx: RequestContext,
+  options: { zones?: Zone[] } = {},
+): Promise<VaultStats> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return getLiveStats(workspace.db, workspace.selection.vaultId);
+    return getLiveStats(workspace.db, workspace.selection.vaultId, options.zones);
   }
 
   const store = demoStore();
-  const count = (kind: ItemDetail["kind"]) =>
-    store.items.filter((item) => item.kind === kind).length;
+  const scoped = store.items.filter((item) => inZones(item.zone, options.zones));
+  const count = (kind: ItemDetail["kind"]) => scoped.filter((item) => item.kind === kind).length;
 
   return {
-    total: store.items.length,
+    total: scoped.length,
     notes: count("note"),
     webpages: count("webpage"),
     documents: count("document"),
     images: count("image"),
     datasets: count("dataset"),
     failed: store.inbox.filter((job) => job.status === "failed").length,
-    lastUpdatedAt: Math.max(...store.items.map((item) => item.updatedAt)),
+    lastUpdatedAt: Math.max(...scoped.map((item) => item.updatedAt), 0) || Date.now(),
   };
+}
+
+export function demoItemRelations(
+  id: string,
+  direction: "incoming" | "outgoing" | "both" = "both",
+): ItemRelation[] {
+  const store = demoStore();
+  const item = store.items.find((candidate) => candidate.id === id);
+  if (!item) throw new ApiError(404, "item_not_found", "Item not found.");
+
+  const byId = new Map(store.items.map((candidate) => [candidate.id, candidate]));
+  const relations: ItemRelation[] = [];
+
+  if (direction !== "incoming") {
+    for (const relation of item.relations) {
+      const target = byId.get(relation.id);
+      if (!target || target.status === "deleted" || target.zone === "workspace") continue;
+      relations.push({ ...relation, direction: "outgoing" });
+    }
+  }
+
+  if (direction !== "outgoing") {
+    for (const candidate of store.items) {
+      if (candidate.status === "deleted" || candidate.zone === "workspace") continue;
+      for (const relation of candidate.relations) {
+        if (relation.id !== id) continue;
+        relations.push({
+          id: candidate.id,
+          title: candidate.title,
+          kind: candidate.kind,
+          relation: relation.relation,
+          direction: "incoming",
+        });
+      }
+    }
+  }
+
+  return relations.slice(0, 50);
+}
+
+export async function getItemRelations(
+  ctx: RequestContext,
+  id: string,
+  direction: "incoming" | "outgoing" | "both" = "both",
+): Promise<ItemRelation[]> {
+  await requireViewer(ctx);
+  const workspace = await getWorkspace(ctx);
+  if (workspace.mode === "live") {
+    return getLiveRelations(workspace.db, workspace.selection.vaultId, id, direction);
+  }
+
+  return demoItemRelations(id, direction);
 }
 
 export async function captureNote(
@@ -142,7 +231,7 @@ export async function captureNote(
         createdAt,
         changeType: "create",
         summary: "Quick capture",
-        author: "你",
+        author: viewer.name,
         format: "text/markdown",
       },
     ],

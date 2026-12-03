@@ -3,7 +3,7 @@
   "info": {
     "title": "Looma API",
     "version": "1.0.0",
-    "description": "Looma uses the Better Auth session cookie and the selected Cloudflare account cookie. Demo mode returns an in-memory workspace."
+    "description": "Looma accepts the Better Auth session cookie for the browser UI and a Bearer agent token for external agents. Agent tokens are read-only by default and may optionally carry capture:create. Demo mode returns an in-memory workspace."
   },
   "servers": [
     {
@@ -208,6 +208,9 @@
           "currentRevisionId": {
             "type": "string"
           },
+          "currentContentHash": {
+            "type": "string"
+          },
           "content": {
             "type": "string"
           },
@@ -311,6 +314,158 @@
           "format"
         ]
       },
+      "ContextPackage": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "revisionId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "note",
+                    "webpage",
+                    "document",
+                    "image",
+                    "dataset"
+                  ]
+                },
+                "zone": {
+                  "type": "string",
+                  "enum": [
+                    "archive",
+                    "library",
+                    "workspace"
+                  ]
+                },
+                "content": {
+                  "type": "string"
+                },
+                "contentHash": {
+                  "type": "string"
+                },
+                "sourceUri": {
+                  "type": "string"
+                },
+                "updatedAt": {
+                  "type": "integer"
+                },
+                "relation": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "itemId",
+                "revisionId",
+                "title",
+                "kind",
+                "zone",
+                "content",
+                "contentHash",
+                "updatedAt"
+              ]
+            }
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string"
+                },
+                "revisionId": {
+                  "type": "string"
+                },
+                "contentHash": {
+                  "type": "string"
+                },
+                "sourceUri": {
+                  "type": "string"
+                },
+                "readAt": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "itemId",
+                "revisionId",
+                "contentHash",
+                "readAt"
+              ]
+            }
+          },
+          "tokenEstimate": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "excludedCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "items",
+          "citations",
+          "tokenEstimate",
+          "truncated",
+          "excludedCount"
+        ]
+      },
+      "ItemRelation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "note",
+              "webpage",
+              "document",
+              "image",
+              "dataset"
+            ]
+          },
+          "relation": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "incoming",
+              "outgoing"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "relation",
+          "direction"
+        ]
+      },
       "InboxJob": {
         "type": "object",
         "properties": {
@@ -386,11 +541,27 @@
         ]
       }
     },
-    "parameters": {}
+    "parameters": {},
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token"
+      },
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "looma_agent",
+        "description": "Looma agent token created in Settings. Send `Authorization: Bearer <token>`."
+      }
+    }
   },
   "security": [
     {
       "cookieAuth": []
+    },
+    {
+      "bearerAuth": []
     }
   ],
   "paths": {
@@ -433,6 +604,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -482,6 +656,16 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -523,6 +707,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -586,6 +773,16 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -629,6 +826,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -665,6 +865,16 @@
           },
           "401": {
             "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent scope is not sufficient",
             "content": {
               "application/json": {
                 "schema": {
@@ -714,6 +924,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -790,6 +1003,16 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -833,6 +1056,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -892,6 +1118,244 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Workspace is not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/context": {
+      "get": {
+        "operationId": "getContext",
+        "tags": [
+          "search"
+        ],
+        "summary": "Assemble a citation-rich context package",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "Cloudflare"
+            },
+            "required": false,
+            "name": "q",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 500,
+              "maximum": 16000,
+              "example": 6000
+            },
+            "required": false,
+            "name": "maxTokens",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Context package",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextPackage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Workspace is not ready",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/items/{itemId}/relations": {
+      "get": {
+        "operationId": "getItemRelations",
+        "tags": [
+          "items"
+        ],
+        "summary": "List accepted incoming and outgoing relations",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "example": "itm_01"
+            },
+            "required": true,
+            "name": "itemId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "incoming",
+                "outgoing",
+                "both"
+              ],
+              "example": "both"
+            },
+            "required": false,
+            "name": "direction",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Accepted relations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemRelation"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -935,6 +1399,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -986,6 +1453,16 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -1029,6 +1506,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -1054,6 +1534,16 @@
           },
           "401": {
             "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent scope is not sufficient",
             "content": {
               "application/json": {
                 "schema": {
@@ -1105,6 +1595,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1168,6 +1661,16 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -1211,6 +1714,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1264,6 +1770,16 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -1307,6 +1823,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -1364,6 +1883,16 @@
               }
             }
           },
+          "403": {
+            "description": "Agent scope is not sufficient",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Resource not found",
             "content": {
@@ -1407,6 +1936,9 @@
         "security": [
           {
             "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1444,6 +1976,16 @@
           },
           "401": {
             "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agent scope is not sufficient",
             "content": {
               "application/json": {
                 "schema": {

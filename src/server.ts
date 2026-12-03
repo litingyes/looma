@@ -6,7 +6,10 @@ const startHandler = createStartHandler(defaultStreamHandler);
 
 function isApiPath(pathname: string) {
   return (
-    pathname === "/api/openapi.json" || pathname === "/api/v1" || pathname.startsWith("/api/v1/")
+    pathname === "/api/openapi.json" ||
+    pathname === "/api/v1" ||
+    pathname.startsWith("/api/v1/") ||
+    pathname === "/mcp"
   );
 }
 

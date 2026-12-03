@@ -106,7 +106,7 @@ function SetupCloudflare() {
               ) : null}
               {connection.accounts.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">
-                  没有读到账号。确认 OAuth scope 含 account.read。
+                  没有读到账号。确认 OAuth scope 含 account-settings.read。
                 </p>
               ) : (
                 connection.accounts.map((account) => (

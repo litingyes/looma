@@ -1,8 +1,23 @@
 import { createServerFn } from "@tanstack/react-start";
 import { redirect } from "@tanstack/react-router";
-import type { InboxJob, ItemDetail, ItemSummary, VaultStats, Viewer } from "@/lib/types";
+import { getRequest } from "@tanstack/react-start/server";
+import type {
+  AgentAccessSummary,
+  AgentScope,
+  AgentTokenRecord,
+  InboxJob,
+  ItemDetail,
+  ItemSummary,
+  VaultStats,
+  Viewer,
+} from "@/lib/types";
 import { serverRequestContext } from "./context";
 import { ApiError } from "./errors";
+import {
+  createAgentToken as createAgentTokenService,
+  listAgentTokens as listAgentTokensService,
+  revokeAgentToken as revokeAgentTokenService,
+} from "./agent/service";
 import {
   getInbox as getInboxService,
   getItem as getItemService,
@@ -12,6 +27,17 @@ import {
 } from "./services/items";
 import { getViewer as getViewerService } from "./session";
 import { getWorkspaceStatus as getWorkspaceStatusService } from "./workspace";
+
+function assertSameOrigin() {
+  const request = getRequest();
+  const origin = request.headers.get("origin");
+  if (!origin) return;
+
+  const allowed = new Set([new URL(request.url).origin, process.env.APP_ORIGIN].filter(Boolean));
+  if (!allowed.has(origin)) {
+    throw new ApiError(403, "origin_not_allowed", "Origin is not allowed.");
+  }
+}
 
 async function withUiAuth<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -63,3 +89,22 @@ export const getInbox = createServerFn({ method: "GET" }).handler(
 export const getStats = createServerFn({ method: "GET" }).handler(async (): Promise<VaultStats> =>
   withUiAuth(() => getStatsService(serverRequestContext())),
 );
+
+export const getAgentAccess = createServerFn({ method: "GET" }).handler(
+  async (): Promise<AgentAccessSummary> =>
+    withUiAuth(() => listAgentTokensService(serverRequestContext())),
+);
+
+export const createAgentToken = createServerFn({ method: "POST" })
+  .validator((data: { name: string; scopes: AgentScope[]; expiresInDays: number }) => data)
+  .handler(async ({ data }): Promise<{ token: string; record: AgentTokenRecord }> => {
+    assertSameOrigin();
+    return withUiAuth(() => createAgentTokenService(serverRequestContext(), data));
+  });
+
+export const revokeAgentToken = createServerFn({ method: "POST" })
+  .validator((data: { tokenId: string }) => data)
+  .handler(async ({ data }): Promise<{ ok: true }> => {
+    assertSameOrigin();
+    return withUiAuth(() => revokeAgentTokenService(serverRequestContext(), data.tokenId));
+  });

@@ -3,22 +3,30 @@
   "name": "looma",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry",
+  "main": "dist/server/server.js",
   "observability": { "enabled": true },
-  "migrations_dir": "migrations",
   "d1_databases": [
     {
       "binding": "LOOMA_DB",
       "database_name": "looma-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "f00ccf81-19a3-459c-8384-05c4d4b23cea",
     },
   ],
   "r2_buckets": [{ "binding": "LOOMA_BLOBS", "bucket_name": "looma-blobs" }],
+  // Agent tokens and their encrypted browser-session snapshot.
+  // Create with: wrangler kv namespace create AGENT_KV
+  "kv_namespaces": [
+    {
+      "binding": "AGENT_KV",
+      "id": "00000000000000000000000000000000",
+    },
+  ],
   "vars": {
+    "RUNTIME": "workers",
     "APP_ORIGIN": "http://localhost:3000",
     "CLOUDFLARE_OAUTH_CLIENT_ID": "aaa42658e1b8e4a7cc1a506455e4391c",
-    "CLOUDFLARE_ACCOUNT_ID": "",
-    "D1_DATABASE_ID": "00000000-0000-0000-0000-000000000000",
+    "CLOUDFLARE_ACCOUNT_ID": "60ba84d5641a4a670b302d77a8b4f832",
+    "D1_DATABASE_ID": "f00ccf81-19a3-459c-8384-05c4d4b23cea",
     "R2_BUCKET_NAME": "looma-blobs",
   },
 }

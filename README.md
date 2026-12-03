@@ -40,6 +40,7 @@ pnpm settings live in `pnpm-workspace.yaml`; there is no project `.npmrc`.
 | `pnpm api:spec`          | Generate `openapi.json`                |
 | `pnpm api:generate`      | Generate the Orval client              |
 | `pnpm api:check`         | Fail if generated API files drift      |
+| `pnpm oauth:check`       | Preflight the local Cloudflare scopes  |
 | `pnpm db:generate`       | Generate a Drizzle schema diff         |
 | `pnpm db:migrate:local`  | Apply D1 migrations locally            |
 | `pnpm db:migrate:remote` | Apply D1 migrations remotely           |
@@ -56,11 +57,13 @@ Browser
 src/server.ts (custom server entry)
 ├── /api/v1/*              Hono + OpenAPI
 ├── /api/openapi.json      OpenAPI 3.1
+├── /mcp                   Read-only Streamable HTTP
 └── everything else        TanStack Start SSR
                               │
                               ▼
 shared services
 ├── demo store             DEMO_MODE=1
+├── agent tokens           AGENT_KV (encrypted session snapshot)
 └── live data plane
     ├── Drizzle / D1 REST adapter
     └── R2 object API
@@ -112,8 +115,9 @@ pnpm api:spec
 pnpm api:generate
 ```
 
-`/api/openapi.json` serves the same document at runtime. Session cookies are the
-only authentication mechanism in v1; agent tokens and MCP are a later milestone.
+`/api/openapi.json` serves the same document at runtime. Browsers use the Better
+Auth session cookie; agents use a `looma_agent_...` Bearer token created in
+Settings. The read-only MCP endpoint lives at `/mcp`. See `docs/mcp.md`.
 
 ## Cloudflare OAuth client
 
@@ -121,14 +125,20 @@ only authentication mechanism in v1; agent tokens and MCP are a later milestone.
   `https://<your-domain>/api/auth/callback/cloudflare`
 - Token auth: Client Secret (Basic)
 - Grant: Authorization Code + Refresh Token
-- Scopes: `user-details.read`, `account.read`, `d1.read`, `d1.write`,
+- Scopes: `user-details.read`, `account-settings.read`, `d1.read`, `d1.write`,
   `workers-r2.read`, `workers-r2.write`, `offline_access`
+
+`user-details.read` must be selected as a **required scope on the OAuth client**
+(not just listed in code). The Worker requests the full
+`CLOUDFLARE_OAUTH_SCOPES` list explicitly; Cloudflare returns `invalid_scope`
+before the callback if the client does not allow any requested scope.
 
 ## Deploy
 
 ```bash
 pnpm exec wrangler d1 create looma-db
 pnpm exec wrangler r2 bucket create looma-blobs
+pnpm exec wrangler kv namespace create AGENT_KV
 pnpm db:migrate:remote
 pnpm exec wrangler secret put CLOUDFLARE_OAUTH_CLIENT_SECRET
 pnpm exec wrangler secret put BETTER_AUTH_SECRET
@@ -136,8 +146,11 @@ pnpm build
 pnpm exec wrangler deploy
 ```
 
-Set the real `database_id`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and
-`R2_BUCKET_NAME` in `wrangler.jsonc` before deploying.
+Set the real `database_id`, the `AGENT_KV` namespace id, `APP_ORIGIN`,
+`CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `R2_BUCKET_NAME` in `wrangler.jsonc`
+before deploying.
+`wrangler.jsonc` points `main` at the built `dist/server/server.js`, so run
+`pnpm build` before `wrangler deploy`.
 
 ## Current slice
 
@@ -146,5 +159,7 @@ Set the real `database_id`, `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and
 - D1 schema with FTS5 and immutable revisions
 - Live D1/R2 OAuth data plane
 - Typed `/api/v1` contract and Orval generated client
+- Bearer agent tokens with `vault:read` / optional `capture:create`
+- Read-only `/mcp` server with five tools and citations
 - Drizzle schema and D1 REST adapter
 - Public docs site with build-time static prerendering

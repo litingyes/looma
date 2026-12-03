@@ -16,6 +16,8 @@
     "api:spec": "tsx scripts/openapi.ts",
     "api:generate": "pnpm api:spec && orval --config orval.config.ts",
     "api:check": "pnpm api:generate && test -z \"$(git status --porcelain -- openapi.json src/lib/api/generated)\"",
+    "oauth:check": "tsx scripts/check-oauth-scope.ts",
+    "mcp:smoke": "tsx scripts/mcp-smoke.ts",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts",
     "db:migrate:local": "wrangler d1 migrations apply looma-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply looma-db --remote"
@@ -26,6 +28,7 @@
     "@fontsource-variable/geist-mono": "^5.2.8",
     "@fontsource-variable/inter": "^5.3.0",
     "@hono/zod-openapi": "1.6.3",
+    "@modelcontextprotocol/server": "2.4.0",
     "@tanstack/react-form": "^1.33.6",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-router": "1.170.46",

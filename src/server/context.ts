@@ -1,8 +1,17 @@
 import { appendResponseHeader, getRequest } from "@tanstack/react-start/server";
+import type { AgentScope } from "@/lib/types";
+
+export interface RequestActor {
+  id: string;
+  name: string;
+  type: "user" | "agent";
+  scopes: AgentScope[];
+}
 
 export interface RequestContext {
   headers: Headers;
   appendSetCookie(cookie: string): void;
+  actor?: RequestActor;
 }
 
 export function serverRequestContext(): RequestContext {

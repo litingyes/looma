@@ -4,7 +4,7 @@ export const openApiDocumentConfig = {
     title: "Looma API",
     version: "1.0.0",
     description:
-      "Looma uses the Better Auth session cookie and the selected Cloudflare account cookie. Demo mode returns an in-memory workspace.",
+      "Looma accepts the Better Auth session cookie for the browser UI and a Bearer agent token for external agents. Agent tokens are read-only by default and may optionally carry capture:create. Demo mode returns an in-memory workspace.",
   },
   servers: [{ url: "/" }],
   components: {
@@ -14,7 +14,13 @@ export const openApiDocumentConfig = {
         in: "cookie",
         name: "better-auth.session_token",
       },
+      bearerAuth: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "looma_agent",
+        description: "Looma agent token created in Settings. Send `Authorization: Bearer <token>`.",
+      },
     },
   },
-  security: [{ cookieAuth: [] }],
+  security: [{ cookieAuth: [] }, { bearerAuth: [] }] as Array<{ [name: string]: string[] }>,
 };

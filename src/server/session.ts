@@ -18,6 +18,15 @@ export async function getViewer(ctx: RequestContext): Promise<Viewer | null> {
 }
 
 export async function requireViewer(ctx: RequestContext): Promise<Viewer> {
+  if (ctx.actor) {
+    return {
+      id: ctx.actor.id,
+      name: ctx.actor.name,
+      email: "",
+      demo: false,
+    };
+  }
+
   const viewer = await getViewer(ctx);
   if (!viewer) throw new ApiError(401, "unauthorized", "Sign in first.");
   return viewer;

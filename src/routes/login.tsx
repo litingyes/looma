@@ -123,6 +123,21 @@ function LoginPage() {
               : "还需要配置 Cloudflare OAuth Client secret 与 Better Auth secret。"}
           </p>
 
+          {authStatus.oauthConfigured ? (
+            <div className="mt-3 rounded-md border border-dashed p-3 text-[11px] leading-5 text-muted-foreground">
+              Cloudflare 返回{" "}
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+                invalid_scope
+              </code>{" "}
+              ？请在 OAuth client 的 Scopes 里把{" "}
+              <span className="font-medium text-foreground">User Details Read</span>（
+              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
+                user-details.read
+              </code>
+              ）设为 required，然后重试。
+            </div>
+          ) : null}
+
           <div className="mt-10 flex items-center justify-between border-t border-border pt-4 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
             <span>v0.1 · self-hosted</span>
             <span className="flex items-center gap-3">

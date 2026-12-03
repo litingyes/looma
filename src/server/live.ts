@@ -1,4 +1,4 @@
-import { and, count, eq, max, sql } from "drizzle-orm";
+import { and, count, eq, inArray, max, sql } from "drizzle-orm";
 import type { CloudflareDataPlane } from "./cloudflare";
 import { createDb, type Db } from "./db/client";
 import { items as itemsTable, processingJobs as processingJobsTable } from "./db/schema";
@@ -6,6 +6,7 @@ import type {
   InboxJob,
   ItemDetail,
   ItemKind,
+  ItemRelation,
   ItemSummary,
   ProcessingState,
   RevisionSummary,
@@ -40,6 +41,7 @@ interface RevisionRow {
   content_format: string;
   content_text: string | null;
   content_ref: string | null;
+  content_hash: string;
   change_type: string;
   change_summary: string;
   author_id: string;
@@ -51,6 +53,21 @@ interface RelationRow {
   title: string;
   kind: string;
   relation_type: string;
+  direction?: "incoming" | "outgoing";
+}
+
+export interface LiveRevisionContent {
+  itemId: string;
+  title: string;
+  kind: ItemKind;
+  zone: Zone;
+  updatedAt: number;
+  currentRevisionId: string | null;
+  revisionId: string;
+  contentFormat: string;
+  content: string;
+  contentHash: string;
+  sourceUri?: string;
 }
 
 interface JobRow {
@@ -81,6 +98,18 @@ const ITEM_SELECT = `
     LEFT JOIN sources s ON s.vault_id = i.vault_id AND s.id = i.source_id
     LEFT JOIN search_documents sd ON sd.item_id = i.id AND sd.vault_id = i.vault_id
 `;
+
+function zoneSqlFilter(zones?: Zone[]) {
+  if (!zones?.length) return sql``;
+  return sql` AND i.zone IN (${sql.join(
+    zones.map((zone) => sql`${zone}`),
+    sql`, `,
+  )})`;
+}
+
+function workspaceSqlFilter(allowWorkspace?: boolean) {
+  return allowWorkspace === false ? sql` AND i.zone != 'workspace'` : sql``;
+}
 
 function safeJson(value: string | null): Record<string, unknown> {
   if (!value) return {};
@@ -126,10 +155,16 @@ function excerpt(content: string) {
   return content.replace(/\s+/g, " ").trim().slice(0, 180);
 }
 
-export async function listLiveItems(db: Db, vaultId: string, limit = 200): Promise<ItemSummary[]> {
+export async function listLiveItems(
+  db: Db,
+  vaultId: string,
+  limit = 200,
+  zones?: Zone[],
+): Promise<ItemSummary[]> {
   const rows = await db.all<ItemRow>(
     sql`${sql.raw(ITEM_SELECT)}
         WHERE i.vault_id = ${vaultId} AND i.status = 'active'
+        ${zoneSqlFilter(zones)}
         ORDER BY i.updated_at DESC
         LIMIT ${limit}`,
   );
@@ -141,16 +176,18 @@ export async function getLiveItem(
   plane: CloudflareDataPlane,
   vaultId: string,
   itemId: string,
+  options: { allowWorkspace?: boolean } = {},
 ): Promise<ItemDetail | null> {
   const [row] = await db.all<ItemRow>(
     sql`${sql.raw(ITEM_SELECT)}
         WHERE i.vault_id = ${vaultId} AND i.id = ${itemId} AND i.status != 'deleted'
+        ${workspaceSqlFilter(options.allowWorkspace)}
         LIMIT 1`,
   );
   if (!row) return null;
 
   const revisionRows = await db.all<RevisionRow>(
-    sql`SELECT id, content_format, content_text, content_ref, change_type,
+    sql`SELECT id, content_format, content_text, content_ref, content_hash, change_type,
                change_summary, author_id, created_at
           FROM revisions
          WHERE vault_id = ${vaultId} AND item_id = ${itemId}
@@ -184,6 +221,7 @@ export async function getLiveItem(
   return {
     ...summaryFromRow(row),
     currentRevisionId: row.current_revision_id ?? undefined,
+    currentContentHash: current?.content_hash,
     content,
     revisions: revisionRows.map((revision): RevisionSummary => ({
       id: revision.id,
@@ -201,6 +239,117 @@ export async function getLiveItem(
     })),
     excerpt: row.excerpt || excerpt(content),
   };
+}
+
+export async function getLiveRevisionContent(
+  db: Db,
+  plane: CloudflareDataPlane,
+  vaultId: string,
+  itemId: string,
+  revisionId?: string,
+): Promise<LiveRevisionContent | null> {
+  const revisionClause = revisionId
+    ? sql` AND r.id = ${revisionId}`
+    : sql` AND r.id = i.current_revision_id`;
+
+  const [row] = await db.all<{
+    item_id: string;
+    title: string;
+    kind: string;
+    zone: string;
+    updated_at: number;
+    current_revision_id: string | null;
+    source_uri: string | null;
+    revision_id: string;
+    content_format: string;
+    content_text: string | null;
+    content_ref: string | null;
+    content_hash: string;
+  }>(
+    sql`SELECT i.id AS item_id, i.title, i.kind, i.zone, i.updated_at, i.current_revision_id,
+               s.origin_uri AS source_uri,
+               r.id AS revision_id, r.content_format, r.content_text, r.content_ref, r.content_hash
+          FROM items i
+          LEFT JOIN sources s ON s.vault_id = i.vault_id AND s.id = i.source_id
+          JOIN revisions r ON r.vault_id = i.vault_id AND r.item_id = i.id
+         WHERE i.vault_id = ${vaultId} AND i.id = ${itemId}
+           AND i.status != 'deleted' AND i.zone != 'workspace'
+           ${revisionClause}
+         LIMIT 1`,
+  );
+  if (!row) return null;
+
+  let content = row.content_text ?? "";
+  if (
+    row.content_ref &&
+    /^(text\/|application\/(json|xml|csv|javascript))/.test(row.content_format)
+  ) {
+    try {
+      const object = await plane.getObject(row.content_ref);
+      if (object.ok) content = await object.text();
+    } catch {
+      content = "";
+    }
+  }
+
+  return {
+    itemId: row.item_id,
+    title: row.title,
+    kind: row.kind as ItemKind,
+    zone: row.zone as Zone,
+    updatedAt: Number(row.updated_at),
+    currentRevisionId: row.current_revision_id,
+    revisionId: row.revision_id,
+    contentFormat: row.content_format,
+    content,
+    contentHash: row.content_hash,
+    sourceUri: row.source_uri ?? undefined,
+  };
+}
+
+export async function getLiveRelations(
+  db: Db,
+  vaultId: string,
+  itemId: string,
+  direction: "incoming" | "outgoing" | "both" = "both",
+): Promise<ItemRelation[]> {
+  const outgoing =
+    direction !== "incoming"
+      ? db.all<RelationRow>(
+          sql`SELECT r.to_item_id AS id, i.title, i.kind, r.relation_type, 'outgoing' AS direction
+                FROM relations r
+                JOIN items i ON i.vault_id = r.vault_id AND i.id = r.to_item_id
+               WHERE r.vault_id = ${vaultId} AND r.from_item_id = ${itemId}
+                 AND r.status = 'accepted'
+                 AND i.status != 'deleted' AND i.zone != 'workspace'
+               ORDER BY r.created_at DESC
+               LIMIT 50`,
+        )
+      : Promise.resolve([] as RelationRow[]);
+
+  const incoming =
+    direction !== "outgoing"
+      ? db.all<RelationRow>(
+          sql`SELECT r.from_item_id AS id, i.title, i.kind, r.relation_type, 'incoming' AS direction
+                FROM relations r
+                JOIN items i ON i.vault_id = r.vault_id AND i.id = r.from_item_id
+               WHERE r.vault_id = ${vaultId} AND r.to_item_id = ${itemId}
+                 AND r.status = 'accepted'
+                 AND i.status != 'deleted' AND i.zone != 'workspace'
+               ORDER BY r.created_at DESC
+               LIMIT 50`,
+        )
+      : Promise.resolve([] as RelationRow[]);
+
+  const [outgoingRows, incomingRows] = await Promise.all([outgoing, incoming]);
+
+  return [...outgoingRows, ...incomingRows].slice(0, 50).map((row) => ({
+    id: row.id,
+    title: row.title,
+    kind: row.kind as ItemKind,
+    relation: row.relation_type,
+    direction: row.direction ?? "outgoing",
+  }));
 }
 
 async function searchIds(db: Db, vaultId: string, query: string, limit: number): Promise<string[]> {
@@ -238,9 +387,10 @@ export async function searchLiveItems(
   vaultId: string,
   query: string,
   limit = 50,
+  zones?: Zone[],
 ): Promise<{ query: string; items: ItemSummary[] }> {
   const trimmed = query.trim();
-  if (!trimmed) return { query, items: await listLiveItems(db, vaultId, limit) };
+  if (!trimmed) return { query, items: await listLiveItems(db, vaultId, limit, zones) };
 
   const ids = await searchIds(db, vaultId, trimmed, limit);
   if (ids.length === 0) return { query, items: [] };
@@ -248,6 +398,7 @@ export async function searchLiveItems(
   const rows = await db.all<ItemRow>(
     sql`${sql.raw(ITEM_SELECT)}
         WHERE i.vault_id = ${vaultId} AND i.status = 'active'
+          ${zoneSqlFilter(zones)}
           AND i.id IN (${sql.join(
             ids.map((id) => sql`${id}`),
             sql`, `,
@@ -260,17 +411,26 @@ export async function searchLiveItems(
 export async function getLiveInbox(
   db: Db,
   vaultId: string,
+  zones?: Zone[],
 ): Promise<{ jobs: InboxJob[]; recent: ItemSummary[] }> {
+  const jobZoneFilter = zones?.length
+    ? sql` AND (i.zone IS NULL OR i.zone IN (${sql.join(
+        zones.map((zone) => sql`${zone}`),
+        sql`, `,
+      )}))`
+    : sql``;
+
   const [jobs, recent] = await Promise.all([
     db.all<JobRow>(
       sql`SELECT j.id, j.item_id, j.status, j.error_message, j.created_at, i.title
             FROM processing_jobs j
             LEFT JOIN items i ON i.vault_id = j.vault_id AND i.id = j.item_id
            WHERE j.vault_id = ${vaultId} AND j.status IN ('queued', 'processing', 'failed')
+             ${jobZoneFilter}
            ORDER BY j.created_at DESC
            LIMIT 20`,
     ),
-    listLiveItems(db, vaultId, 5),
+    listLiveItems(db, vaultId, 5, zones),
   ]);
 
   return {
@@ -286,7 +446,10 @@ export async function getLiveInbox(
   };
 }
 
-export async function getLiveStats(db: Db, vaultId: string): Promise<VaultStats> {
+export async function getLiveStats(db: Db, vaultId: string, zones?: Zone[]): Promise<VaultStats> {
+  const itemConditions = [eq(itemsTable.vaultId, vaultId), eq(itemsTable.status, "active")];
+  if (zones?.length) itemConditions.push(inArray(itemsTable.zone, zones));
+
   const [rows, failed] = await Promise.all([
     db
       .select({
@@ -295,7 +458,7 @@ export async function getLiveStats(db: Db, vaultId: string): Promise<VaultStats>
         last: max(itemsTable.updatedAt),
       })
       .from(itemsTable)
-      .where(and(eq(itemsTable.vaultId, vaultId), eq(itemsTable.status, "active")))
+      .where(and(...itemConditions))
       .groupBy(itemsTable.kind),
     db
       .select({ count: count() })
@@ -454,12 +617,14 @@ export async function getLiveBlobRef(
   db: Db,
   vaultId: string,
   itemId: string,
+  options: { allowWorkspace?: boolean } = {},
 ): Promise<{ key: string; mimeType: string; title: string } | null> {
   const [row] = await db.all<{ key: string; mimeType: string; title: string }>(
     sql`SELECT r.content_ref AS key, r.content_format AS mimeType, i.title
            FROM items i
            JOIN revisions r ON r.vault_id = i.vault_id AND r.id = i.current_revision_id
           WHERE i.vault_id = ${vaultId} AND i.id = ${itemId} AND r.content_ref IS NOT NULL
+            ${workspaceSqlFilter(options.allowWorkspace)}
           LIMIT 1`,
   );
   return row ?? null;

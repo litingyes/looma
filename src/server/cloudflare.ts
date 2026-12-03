@@ -45,7 +45,7 @@ async function cookieKey() {
   return crypto.subtle.importKey("raw", digest, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
-async function encryptSelection(selection: CloudflareSelection) {
+export async function encodeSelection(selection: CloudflareSelection): Promise<string> {
   const key = await cookieKey();
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(JSON.stringify(selection));
@@ -55,7 +55,7 @@ async function encryptSelection(selection: CloudflareSelection) {
   return base64Url(new Uint8Array([...iv, ...ciphertext]));
 }
 
-async function decryptSelection(value: string): Promise<CloudflareSelection | null> {
+export async function decodeSelection(value: string): Promise<CloudflareSelection | null> {
   try {
     const key = await cookieKey();
     const bytes = fromBase64Url(value);
@@ -70,17 +70,17 @@ async function decryptSelection(value: string): Promise<CloudflareSelection | nu
 
 export async function readSelection(ctx: RequestContext): Promise<CloudflareSelection | null> {
   const value = readCookie(ctx.headers, SELECTION_COOKIE);
-  return value ? decryptSelection(value) : null;
+  return value ? decodeSelection(value) : null;
 }
 
 export async function writeSelection(selection: CloudflareSelection) {
-  const value = await encryptSelection(selection);
+  const value = await encodeSelection(selection);
   setCookie(SELECTION_COOKIE, value, {
     httpOnly: true,
     sameSite: "lax",
     secure: envValue("APP_ORIGIN").startsWith("https://"),
     path: "/",
-    maxAge: 7 * 24 * 60 * 60,
+    maxAge: 30 * 24 * 60 * 60,
   });
 }
 

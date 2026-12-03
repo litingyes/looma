@@ -1,7 +1,9 @@
 import { z } from "@hono/zod-openapi";
 import type {
+  ContextPackage,
   InboxJob,
   ItemDetail,
+  ItemRelation,
   ItemSummary,
   RevisionSummary,
   SourceRef,
@@ -54,6 +56,7 @@ export const itemSummarySchema = itemSummaryObject.openapi("ItemSummary");
 
 const itemDetailObject = itemSummaryObject.extend({
   currentRevisionId: z.string().optional(),
+  currentContentHash: z.string().optional(),
   content: z.string(),
   revisions: z.array(revisionSummarySchema),
   relations: z.array(
@@ -67,6 +70,48 @@ const itemDetailObject = itemSummaryObject.extend({
 }) satisfies z.ZodType<ItemDetail>;
 
 export const itemDetailSchema = itemDetailObject.openapi("ItemDetail");
+
+export const itemRelationSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    kind: itemKindSchema,
+    relation: z.string(),
+    direction: z.enum(["incoming", "outgoing"]),
+  })
+  .openapi("ItemRelation") satisfies z.ZodType<ItemRelation>;
+
+export const contextCitationSchema = z.object({
+  itemId: z.string(),
+  revisionId: z.string(),
+  contentHash: z.string(),
+  sourceUri: z.string().optional(),
+  readAt: z.number().int(),
+});
+
+export const contextItemSchema = z.object({
+  itemId: z.string(),
+  revisionId: z.string(),
+  title: z.string(),
+  kind: itemKindSchema,
+  zone: zoneSchema,
+  content: z.string(),
+  contentHash: z.string(),
+  sourceUri: z.string().optional(),
+  updatedAt: z.number().int(),
+  relation: z.string().optional(),
+});
+
+export const contextPackageSchema = z
+  .object({
+    query: z.string(),
+    items: z.array(contextItemSchema),
+    citations: z.array(contextCitationSchema),
+    tokenEstimate: z.number().int(),
+    truncated: z.boolean(),
+    excludedCount: z.number().int(),
+  })
+  .openapi("ContextPackage") satisfies z.ZodType<ContextPackage>;
 
 export const inboxJobSchema = z
   .object({
@@ -147,6 +192,27 @@ export const searchQuerySchema = z.object({
     .string()
     .optional()
     .openapi({ param: { name: "q", in: "query" }, example: "Cloudflare" }),
+});
+
+export const contextQuerySchema = z.object({
+  q: z
+    .string()
+    .optional()
+    .openapi({ param: { name: "q", in: "query" }, example: "Cloudflare" }),
+  maxTokens: z.coerce
+    .number()
+    .int()
+    .min(500)
+    .max(16000)
+    .optional()
+    .openapi({ param: { name: "maxTokens", in: "query" }, example: 6000 }),
+});
+
+export const relationsQuerySchema = z.object({
+  direction: z
+    .enum(["incoming", "outgoing", "both"])
+    .optional()
+    .openapi({ param: { name: "direction", in: "query" }, example: "both" }),
 });
 
 export const captureNoteInputSchema = z.object({

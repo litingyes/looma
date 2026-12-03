@@ -2,6 +2,19 @@ import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getRequest } from "@tanstack/react-start/server";
 
+// These must also be allowed on the Cloudflare OAuth client. We request them
+// explicitly instead of relying on Better Auth's implicit `user-details.read`
+// default so the client allowlist and the code stay in sync.
+export const CLOUDFLARE_OAUTH_SCOPES = [
+  "user-details.read",
+  "account-settings.read",
+  "d1.read",
+  "d1.write",
+  "workers-r2.read",
+  "workers-r2.write",
+  "offline_access",
+] as const;
+
 export interface AuthEnv {
   APP_ORIGIN: string;
   BETTER_AUTH_SECRET: string;
@@ -45,20 +58,17 @@ export function createAuth() {
       cloudflare: {
         clientId: env.CLOUDFLARE_OAUTH_CLIENT_ID,
         clientSecret: env.CLOUDFLARE_OAUTH_CLIENT_SECRET,
-        scope: [
-          "account.read",
-          "d1.read",
-          "d1.write",
-          "workers-r2.read",
-          "workers-r2.write",
-          "offline_access",
-        ],
+        scope: [...CLOUDFLARE_OAUTH_SCOPES],
+        disableDefaultScope: true,
       },
     },
     session: {
+      // Agent tokens replay the stateless browser session, so both the
+      // session and its cookie cache must outlive the longest token TTL.
+      expiresIn: 30 * 24 * 60 * 60,
       cookieCache: {
         enabled: true,
-        maxAge: 7 * 24 * 60 * 60,
+        maxAge: 30 * 24 * 60 * 60,
         strategy: "jwe",
         refreshCache: true,
       },

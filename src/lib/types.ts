@@ -34,9 +34,68 @@ export interface ItemSummary {
 
 export interface ItemDetail extends ItemSummary {
   currentRevisionId?: string;
+  currentContentHash?: string;
   content: string;
   revisions: RevisionSummary[];
   relations: Array<{ id: string; title: string; kind: ItemKind; relation: string }>;
+}
+
+export type AgentScope = "vault:read" | "capture:create" | "export:create";
+
+export interface AgentTokenRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: AgentScope[];
+  createdAt: number;
+  expiresAt: number;
+  lastUsedAt?: number;
+}
+
+export interface AgentAccessSummary {
+  configured: boolean;
+  demo: boolean;
+  tokens: AgentTokenRecord[];
+  mcpUrl: string;
+  error?: string;
+}
+
+export interface ItemRelation {
+  id: string;
+  title: string;
+  kind: ItemKind;
+  relation: string;
+  direction: "incoming" | "outgoing";
+}
+
+export interface ContextItem {
+  itemId: string;
+  revisionId: string;
+  title: string;
+  kind: ItemKind;
+  zone: Zone;
+  content: string;
+  contentHash: string;
+  sourceUri?: string;
+  updatedAt: number;
+  relation?: string;
+}
+
+export interface ContextCitation {
+  itemId: string;
+  revisionId: string;
+  contentHash: string;
+  sourceUri?: string;
+  readAt: number;
+}
+
+export interface ContextPackage {
+  query: string;
+  items: ContextItem[];
+  citations: ContextCitation[];
+  tokenEstimate: number;
+  truncated: boolean;
+  excludedCount: number;
 }
 
 export interface InboxJob {

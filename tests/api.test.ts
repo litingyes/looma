@@ -50,13 +50,21 @@ test("API validates request bodies", async () => {
 });
 
 test("API returns 401 without a session", async () => {
+  const previousDemo = process.env.DEMO_MODE;
   process.env.DEMO_MODE = "0";
   delete process.env.BETTER_AUTH_SECRET;
   delete process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET;
 
-  const response = await apiApp.request("/api/v1/items");
-  assert.equal(response.status, 401);
-  assert.equal(((await response.json()) as { error: { code: string } }).error.code, "unauthorized");
+  try {
+    const response = await apiApp.request("/api/v1/items");
+    assert.equal(response.status, 401);
+    assert.equal(
+      ((await response.json()) as { error: { code: string } }).error.code,
+      "unauthorized",
+    );
+  } finally {
+    process.env.DEMO_MODE = previousDemo;
+  }
 });
 
 test("openapi document exposes every operation", async () => {
@@ -64,8 +72,12 @@ test("openapi document exposes every operation", async () => {
   assert.equal(response.status, 200);
   const document = (await response.json()) as {
     paths: Record<string, Record<string, { operationId?: string }>>;
+    components?: { securitySchemes?: Record<string, unknown> };
   };
 
+  assert.ok(document.components?.securitySchemes?.bearerAuth);
+  assert.ok(document.paths["/api/v1/context"]);
+  assert.ok(document.paths["/api/v1/items/{itemId}/relations"]);
   assert.ok(document.paths["/api/v1/items"]);
   assert.ok(document.paths["/api/v1/items/{itemId}"]);
   assert.equal(document.paths["/api/v1/items"].get?.operationId, "listItems");

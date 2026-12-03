@@ -12,5 +12,12 @@ export function buildOpenApiDocument() {
     );
   }
 
-  return app.getOpenAPIDocument(openApiDocumentConfig);
+  const document = app.getOpenAPIDocument(openApiDocumentConfig);
+  return {
+    ...document,
+    components: {
+      ...document.components,
+      securitySchemes: openApiDocumentConfig.components.securitySchemes,
+    },
+  };
 }
