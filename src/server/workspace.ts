@@ -1,10 +1,11 @@
 import {
-  ensureVault,
   getDataPlane,
   readSelection,
   type CloudflareDataPlane,
   type CloudflareSelection,
 } from "./cloudflare";
+import { createDb, type Db } from "./db/client";
+import { ensureVault } from "./db/vaults";
 import type { RequestContext } from "./context";
 import { ApiError } from "./errors";
 
@@ -13,6 +14,7 @@ export type Workspace =
   | {
       mode: "live";
       plane: CloudflareDataPlane;
+      db: Db;
       selection: CloudflareSelection;
     };
 
@@ -30,8 +32,9 @@ export async function getWorkspace(ctx: RequestContext): Promise<Workspace> {
   }
 
   const vaultId = selection.vaultId || "vault_default";
+  const db = createDb(plane);
   try {
-    await ensureVault(plane, vaultId);
+    await ensureVault(db, vaultId);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message.toLowerCase().includes("no such table")) {
@@ -44,7 +47,7 @@ export async function getWorkspace(ctx: RequestContext): Promise<Workspace> {
     throw error;
   }
 
-  return { mode: "live", plane, selection: { ...selection, vaultId } };
+  return { mode: "live", plane, db, selection: { ...selection, vaultId } };
 }
 
 export async function getWorkspaceStatus(ctx: RequestContext) {

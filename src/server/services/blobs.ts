@@ -11,7 +11,7 @@ export async function getBlob(ctx: RequestContext, itemId: string): Promise<Resp
     throw new ApiError(404, "blob_not_found", "No blob in demo mode.");
   }
 
-  const ref = await getLiveBlobRef(workspace.plane, workspace.selection.vaultId, itemId);
+  const ref = await getLiveBlobRef(workspace.db, workspace.selection.vaultId, itemId);
   if (!ref) throw new ApiError(404, "blob_not_found", "Blob not found.");
 
   const object = await workspace.plane.getObject(ref.key);

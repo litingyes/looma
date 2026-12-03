@@ -21,7 +21,7 @@ export async function listItems(ctx: RequestContext, limit = 200): Promise<ItemS
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return listLiveItems(workspace.plane, workspace.selection.vaultId, limit);
+    return listLiveItems(workspace.db, workspace.selection.vaultId, limit);
   }
 
   return demoStore()
@@ -35,7 +35,7 @@ export async function getItem(ctx: RequestContext, id: string): Promise<ItemDeta
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return getLiveItem(workspace.plane, workspace.selection.vaultId, id);
+    return getLiveItem(workspace.db, workspace.plane, workspace.selection.vaultId, id);
   }
   return demoStore().items.find((item) => item.id === id) ?? null;
 }
@@ -47,7 +47,7 @@ export async function searchItems(
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return searchLiveItems(workspace.plane, workspace.selection.vaultId, query);
+    return searchLiveItems(workspace.db, workspace.selection.vaultId, query);
   }
 
   const q = query.trim().toLowerCase();
@@ -73,7 +73,7 @@ export async function getInbox(
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return getLiveInbox(workspace.plane, workspace.selection.vaultId);
+    return getLiveInbox(workspace.db, workspace.selection.vaultId);
   }
 
   const store = demoStore();
@@ -91,7 +91,7 @@ export async function getStats(ctx: RequestContext): Promise<VaultStats> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return getLiveStats(workspace.plane, workspace.selection.vaultId);
+    return getLiveStats(workspace.db, workspace.selection.vaultId);
   }
 
   const store = demoStore();

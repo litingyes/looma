@@ -1,7 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { serverRequestContext } from "./context";
+import { createDb } from "./db/client";
+import { ensureVault } from "./db/vaults";
 import {
-  ensureVault,
   getCloudflareAccessToken,
   listCloudflareAccounts,
   prepareDataPlane,
@@ -80,7 +81,7 @@ export const selectCloudflareAccount = createServerFn({ method: "POST" })
     const ctx = serverRequestContext();
     const plane = await prepareDataPlane(ctx, data.accountId);
     try {
-      await ensureVault(plane, "vault_default");
+      await ensureVault(createDb(plane), "vault_default");
     } catch (error) {
       const message = error instanceof Error ? error.message : "D1 bootstrap failed";
       if (message.toLowerCase().includes("no such table")) {

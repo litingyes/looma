@@ -145,6 +145,12 @@ export interface D1Statement {
   params?: unknown[];
 }
 
+export interface D1Result<T = unknown> {
+  results: T[];
+  success: boolean;
+  meta?: unknown;
+}
+
 export class CloudflareDataPlane {
   constructor(
     private readonly token: string,
@@ -162,8 +168,8 @@ export class CloudflareDataPlane {
     return result[0]?.results ?? [];
   }
 
-  async batch(statements: D1Statement[]) {
-    return cloudflareApi<unknown>(
+  async batch<T = unknown>(statements: D1Statement[]): Promise<Array<D1Result<T>>> {
+    return cloudflareApi<Array<D1Result<T>>>(
       `/accounts/${this.accountId}/d1/database/${this.databaseId}/query`,
       this.token,
       { method: "POST", body: JSON.stringify({ batch: statements }) },
@@ -245,14 +251,5 @@ export async function prepareDataPlane(
     accountId,
     databaseId,
     envValue("R2_BUCKET_NAME", "looma-blobs"),
-  );
-}
-
-export async function ensureVault(plane: CloudflareDataPlane, vaultId: string) {
-  const now = Date.now();
-  await plane.query(
-    `INSERT OR IGNORE INTO vaults (id, name, description, settings_json, status, created_at, updated_at)
-     VALUES (?, 'My Vault', NULL, '{}', 'active', ?, ?)`,
-    [vaultId, now, now],
   );
 }

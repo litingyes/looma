@@ -1,4 +1,7 @@
+import { and, count, eq, max, sql } from "drizzle-orm";
 import type { CloudflareDataPlane } from "./cloudflare";
+import { createDb, type Db } from "./db/client";
+import { items as itemsTable, processingJobs as processingJobsTable } from "./db/schema";
 import type {
   InboxJob,
   ItemDetail,
@@ -123,41 +126,35 @@ function excerpt(content: string) {
   return content.replace(/\s+/g, " ").trim().slice(0, 180);
 }
 
-export async function listLiveItems(
-  plane: CloudflareDataPlane,
-  vaultId: string,
-  limit = 200,
-): Promise<ItemSummary[]> {
-  const rows = await plane.query<ItemRow>(
-    `${ITEM_SELECT}
-     WHERE i.vault_id = ? AND i.status = 'active'
-     ORDER BY i.updated_at DESC
-     LIMIT ?`,
-    [vaultId, limit],
+export async function listLiveItems(db: Db, vaultId: string, limit = 200): Promise<ItemSummary[]> {
+  const rows = await db.all<ItemRow>(
+    sql`${sql.raw(ITEM_SELECT)}
+        WHERE i.vault_id = ${vaultId} AND i.status = 'active'
+        ORDER BY i.updated_at DESC
+        LIMIT ${limit}`,
   );
   return rows.map(summaryFromRow);
 }
 
 export async function getLiveItem(
+  db: Db,
   plane: CloudflareDataPlane,
   vaultId: string,
   itemId: string,
 ): Promise<ItemDetail | null> {
-  const [row] = await plane.query<ItemRow>(
-    `${ITEM_SELECT}
-     WHERE i.vault_id = ? AND i.id = ? AND i.status != 'deleted'
-     LIMIT 1`,
-    [vaultId, itemId],
+  const [row] = await db.all<ItemRow>(
+    sql`${sql.raw(ITEM_SELECT)}
+        WHERE i.vault_id = ${vaultId} AND i.id = ${itemId} AND i.status != 'deleted'
+        LIMIT 1`,
   );
   if (!row) return null;
 
-  const revisionRows = await plane.query<RevisionRow>(
-    `SELECT id, content_format, content_text, content_ref, change_type,
-            change_summary, author_id, created_at
-       FROM revisions
-      WHERE vault_id = ? AND item_id = ?
-      ORDER BY created_at DESC`,
-    [vaultId, itemId],
+  const revisionRows = await db.all<RevisionRow>(
+    sql`SELECT id, content_format, content_text, content_ref, change_type,
+               change_summary, author_id, created_at
+          FROM revisions
+         WHERE vault_id = ${vaultId} AND item_id = ${itemId}
+         ORDER BY created_at DESC`,
   );
 
   const current =
@@ -175,14 +172,13 @@ export async function getLiveItem(
     }
   }
 
-  const relationRows = await plane.query<RelationRow>(
-    `SELECT r.to_item_id AS id, i.title, i.kind, r.relation_type
-       FROM relations r
-       JOIN items i ON i.vault_id = r.vault_id AND i.id = r.to_item_id
-      WHERE r.vault_id = ? AND r.from_item_id = ? AND r.status = 'accepted'
-      ORDER BY r.created_at DESC
-      LIMIT 20`,
-    [vaultId, itemId],
+  const relationRows = await db.all<RelationRow>(
+    sql`SELECT r.to_item_id AS id, i.title, i.kind, r.relation_type
+          FROM relations r
+          JOIN items i ON i.vault_id = r.vault_id AND i.id = r.to_item_id
+         WHERE r.vault_id = ${vaultId} AND r.from_item_id = ${itemId} AND r.status = 'accepted'
+         ORDER BY r.created_at DESC
+         LIMIT 20`,
   );
 
   return {
@@ -207,25 +203,19 @@ export async function getLiveItem(
   };
 }
 
-async function searchIds(
-  plane: CloudflareDataPlane,
-  vaultId: string,
-  query: string,
-  limit: number,
-): Promise<string[]> {
+async function searchIds(db: Db, vaultId: string, query: string, limit: number): Promise<string[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
   if (trimmed.length >= 3) {
     try {
       const match = `"${trimmed.replace(/"/g, '""')}"`;
-      const rows = await plane.query<{ item_id: string }>(
-        `SELECT sd.item_id
-           FROM search_fts
-           JOIN search_documents sd ON sd.rowid = search_fts.rowid
-          WHERE search_fts MATCH ? AND sd.vault_id = ?
-          LIMIT ?`,
-        [match, vaultId, limit],
+      const rows = await db.all<{ item_id: string }>(
+        sql`SELECT sd.item_id
+               FROM search_fts
+               JOIN search_documents sd ON sd.rowid = search_fts.rowid
+              WHERE search_fts MATCH ${match} AND sd.vault_id = ${vaultId}
+              LIMIT ${limit}`,
       );
       if (rows.length > 0) return rows.map((row) => row.item_id);
     } catch {
@@ -234,53 +224,53 @@ async function searchIds(
   }
 
   const like = `%${trimmed}%`;
-  const rows = await plane.query<{ item_id: string }>(
-    `SELECT item_id
-       FROM search_documents
-      WHERE vault_id = ? AND (title LIKE ? OR content LIKE ? OR tags LIKE ?)
-      LIMIT ?`,
-    [vaultId, like, like, like, limit],
+  const rows = await db.all<{ item_id: string }>(
+    sql`SELECT item_id
+           FROM search_documents
+          WHERE vault_id = ${vaultId} AND (title LIKE ${like} OR content LIKE ${like} OR tags LIKE ${like})
+          LIMIT ${limit}`,
   );
   return rows.map((row) => row.item_id);
 }
 
 export async function searchLiveItems(
-  plane: CloudflareDataPlane,
+  db: Db,
   vaultId: string,
   query: string,
   limit = 50,
 ): Promise<{ query: string; items: ItemSummary[] }> {
   const trimmed = query.trim();
-  if (!trimmed) return { query, items: await listLiveItems(plane, vaultId, limit) };
+  if (!trimmed) return { query, items: await listLiveItems(db, vaultId, limit) };
 
-  const ids = await searchIds(plane, vaultId, trimmed, limit);
+  const ids = await searchIds(db, vaultId, trimmed, limit);
   if (ids.length === 0) return { query, items: [] };
 
-  const placeholders = ids.map(() => "?").join(", ");
-  const rows = await plane.query<ItemRow>(
-    `${ITEM_SELECT}
-     WHERE i.vault_id = ? AND i.status = 'active' AND i.id IN (${placeholders})
-     ORDER BY i.updated_at DESC`,
-    [vaultId, ...ids],
+  const rows = await db.all<ItemRow>(
+    sql`${sql.raw(ITEM_SELECT)}
+        WHERE i.vault_id = ${vaultId} AND i.status = 'active'
+          AND i.id IN (${sql.join(
+            ids.map((id) => sql`${id}`),
+            sql`, `,
+          )})
+        ORDER BY i.updated_at DESC`,
   );
   return { query, items: rows.map(summaryFromRow) };
 }
 
 export async function getLiveInbox(
-  plane: CloudflareDataPlane,
+  db: Db,
   vaultId: string,
 ): Promise<{ jobs: InboxJob[]; recent: ItemSummary[] }> {
   const [jobs, recent] = await Promise.all([
-    plane.query<JobRow>(
-      `SELECT j.id, j.item_id, j.status, j.error_message, j.created_at, i.title
-         FROM processing_jobs j
-         LEFT JOIN items i ON i.vault_id = j.vault_id AND i.id = j.item_id
-        WHERE j.vault_id = ? AND j.status IN ('queued', 'processing', 'failed')
-        ORDER BY j.created_at DESC
-        LIMIT 20`,
-      [vaultId],
+    db.all<JobRow>(
+      sql`SELECT j.id, j.item_id, j.status, j.error_message, j.created_at, i.title
+            FROM processing_jobs j
+            LEFT JOIN items i ON i.vault_id = j.vault_id AND i.id = j.item_id
+           WHERE j.vault_id = ${vaultId} AND j.status IN ('queued', 'processing', 'failed')
+           ORDER BY j.created_at DESC
+           LIMIT 20`,
     ),
-    listLiveItems(plane, vaultId, 5),
+    listLiveItems(db, vaultId, 5),
   ]);
 
   return {
@@ -296,34 +286,35 @@ export async function getLiveInbox(
   };
 }
 
-export async function getLiveStats(
-  plane: CloudflareDataPlane,
-  vaultId: string,
-): Promise<VaultStats> {
+export async function getLiveStats(db: Db, vaultId: string): Promise<VaultStats> {
   const [rows, failed] = await Promise.all([
-    plane.query<{ kind: string; count: number; last: number | null }>(
-      `SELECT kind, count(*) AS count, max(updated_at) AS last
-         FROM items
-        WHERE vault_id = ? AND status = 'active'
-        GROUP BY kind`,
-      [vaultId],
-    ),
-    plane.query<{ count: number }>(
-      `SELECT count(*) AS count FROM processing_jobs WHERE vault_id = ? AND status = 'failed'`,
-      [vaultId],
-    ),
+    db
+      .select({
+        kind: itemsTable.kind,
+        count: count(),
+        last: max(itemsTable.updatedAt),
+      })
+      .from(itemsTable)
+      .where(and(eq(itemsTable.vaultId, vaultId), eq(itemsTable.status, "active")))
+      .groupBy(itemsTable.kind),
+    db
+      .select({ count: count() })
+      .from(processingJobsTable)
+      .where(
+        and(eq(processingJobsTable.vaultId, vaultId), eq(processingJobsTable.status, "failed")),
+      ),
   ]);
 
-  const count = (kind: string) => Number(rows.find((row) => row.kind === kind)?.count ?? 0);
+  const countKind = (kind: string) => Number(rows.find((row) => row.kind === kind)?.count ?? 0);
   const lastUpdatedAt = Math.max(...rows.map((row) => Number(row.last ?? 0)), 0) || Date.now();
 
   return {
     total: rows.reduce((total, row) => total + Number(row.count), 0),
-    notes: count("note"),
-    webpages: count("webpage"),
-    documents: count("document"),
-    images: count("image"),
-    datasets: count("dataset"),
+    notes: countKind("note"),
+    webpages: countKind("webpage"),
+    documents: countKind("document"),
+    images: countKind("image"),
+    datasets: countKind("dataset"),
     failed: Number(failed[0]?.count ?? 0),
     lastUpdatedAt,
   };
@@ -454,23 +445,22 @@ export async function captureLiveNote(
   ];
 
   await plane.batch(statements);
-  const item = await getLiveItem(plane, vaultId, id);
+  const item = await getLiveItem(createDb(plane), plane, vaultId, id);
   if (!item) throw new Error("Item was written but could not be read back from D1.");
   return item;
 }
 
 export async function getLiveBlobRef(
-  plane: CloudflareDataPlane,
+  db: Db,
   vaultId: string,
   itemId: string,
 ): Promise<{ key: string; mimeType: string; title: string } | null> {
-  const [row] = await plane.query<{ key: string; mimeType: string; title: string }>(
-    `SELECT r.content_ref AS key, r.content_format AS mimeType, i.title
-       FROM items i
-       JOIN revisions r ON r.vault_id = i.vault_id AND r.id = i.current_revision_id
-      WHERE i.vault_id = ? AND i.id = ? AND r.content_ref IS NOT NULL
-      LIMIT 1`,
-    [vaultId, itemId],
+  const [row] = await db.all<{ key: string; mimeType: string; title: string }>(
+    sql`SELECT r.content_ref AS key, r.content_format AS mimeType, i.title
+           FROM items i
+           JOIN revisions r ON r.vault_id = i.vault_id AND r.id = i.current_revision_id
+          WHERE i.vault_id = ${vaultId} AND i.id = ${itemId} AND r.content_ref IS NOT NULL
+          LIMIT 1`,
   );
   return row ?? null;
 }
@@ -538,7 +528,7 @@ export async function updateLiveItem(
     },
   ]);
 
-  const item = await getLiveItem(plane, vaultId, itemId);
+  const item = await getLiveItem(createDb(plane), plane, vaultId, itemId);
   if (!item) throw new Error("Item was updated but could not be read back from D1.");
   return item;
 }
@@ -624,7 +614,7 @@ export async function restoreLiveRevision(
     },
   ]);
 
-  const item = await getLiveItem(plane, vaultId, itemId);
+  const item = await getLiveItem(createDb(plane), plane, vaultId, itemId);
   if (!item) throw new Error("Item was restored but could not be read back from D1.");
   return item;
 }
@@ -727,7 +717,7 @@ export async function updateLiveMetadata(
     },
   ]);
 
-  const item = await getLiveItem(plane, vaultId, itemId);
+  const item = await getLiveItem(createDb(plane), plane, vaultId, itemId);
   if (!item) throw new Error("Item was updated but could not be read back from D1.");
   return item;
 }
