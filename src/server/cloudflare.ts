@@ -1,4 +1,8 @@
 import { setCookie } from "@tanstack/react-start/server";
+import { APIError } from "cloudflare/error";
+import { BaseAccounts } from "cloudflare/resources/accounts/accounts";
+import { BaseDatabase } from "cloudflare/resources/d1/database/database";
+import { createClient } from "cloudflare/tree-shakable";
 import { createAuth } from "./auth";
 import { readCookie, type RequestContext } from "./context";
 
@@ -14,12 +18,6 @@ export interface CloudflareSelection {
 export interface CloudflareAccount {
   id: string;
   name: string;
-}
-
-interface CfEnvelope<T> {
-  success: boolean;
-  result: T;
-  errors?: Array<{ code: number; message: string }>;
 }
 
 function envValue(key: string, fallback = "") {
@@ -113,31 +111,45 @@ export async function getCloudflareAccessToken(ctx: RequestContext): Promise<str
   return data.accessToken ?? null;
 }
 
-export async function cloudflareApi<T>(
-  path: string,
-  token: string,
-  init: RequestInit = {},
-): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...init.headers,
-    },
+function createCloudflareClient(token: string) {
+  return createClient({
+    apiToken: token,
+    // Keep the old explicit-fetch behaviour: retrying a D1 POST can duplicate writes.
+    maxRetries: 0,
+    logLevel: "off",
+    timeout: 30_000,
+    resources: [BaseDatabase, BaseAccounts],
   });
-  const payload = (await response.json()) as CfEnvelope<T>;
-  if (!response.ok || !payload.success) {
-    const message =
-      payload.errors?.map((error) => error.message).join("; ") ??
-      `Cloudflare API ${response.status}`;
-    throw new Error(message);
+}
+
+function cloudflareError(error: unknown): Error {
+  if (!(error instanceof APIError)) {
+    return error instanceof Error ? error : new Error("Cloudflare API request failed");
   }
-  return payload.result;
+
+  const messages = error.errors.map((item) => item.message).filter(Boolean);
+  if (messages.length > 0) return new Error(messages.join("; "));
+
+  const payload = error.error as { message?: unknown } | undefined;
+  if (typeof payload?.message === "string" && payload.message) {
+    return new Error(payload.message);
+  }
+
+  if (error.status == null) return new Error(error.message);
+  return new Error(`Cloudflare API ${error.status}`);
 }
 
 export async function listCloudflareAccounts(token: string): Promise<CloudflareAccount[]> {
-  return cloudflareApi<CloudflareAccount[]>("/accounts", token);
+  const client = createCloudflareClient(token);
+  try {
+    // One page matches the old raw `/accounts` call. The SDK's async
+    // iterator keeps requesting pages until it sees an empty result, which
+    // is not safe for a Worker subrequest budget.
+    const page = await client.accounts.list();
+    return page.result.map((account) => ({ id: account.id, name: account.name }));
+  } catch (error) {
+    throw cloudflareError(error);
+  }
 }
 
 export interface D1Statement {
@@ -152,63 +164,80 @@ export interface D1Result<T = unknown> {
 }
 
 export class CloudflareDataPlane {
+  private readonly client: ReturnType<typeof createCloudflareClient>;
+
   constructor(
     private readonly token: string,
     private readonly accountId: string,
     private readonly databaseId: string,
     private readonly bucket: string,
-  ) {}
+  ) {
+    this.client = createCloudflareClient(token);
+  }
 
   async query<T>(sql: string, params: unknown[] = []): Promise<T[]> {
-    const result = await cloudflareApi<Array<{ results: T[] }>>(
-      `/accounts/${this.accountId}/d1/database/${this.databaseId}/query`,
-      this.token,
-      { method: "POST", body: JSON.stringify({ sql, params }) },
-    );
-    return result[0]?.results ?? [];
+    try {
+      const page = await this.client.d1.database.query(this.databaseId, {
+        account_id: this.accountId,
+        sql,
+        // D1 accepts strings, numbers, booleans and null at runtime; the SDK
+        // narrows params to string[], so only the type assertion changes.
+        params: params as string[],
+      });
+      return (page.result[0]?.results ?? []) as T[];
+    } catch (error) {
+      throw cloudflareError(error);
+    }
   }
 
   async batch<T = unknown>(statements: D1Statement[]): Promise<Array<D1Result<T>>> {
-    return cloudflareApi<Array<D1Result<T>>>(
-      `/accounts/${this.accountId}/d1/database/${this.databaseId}/query`,
-      this.token,
-      { method: "POST", body: JSON.stringify({ batch: statements }) },
-    );
+    try {
+      const page = await this.client.d1.database.query(this.databaseId, {
+        account_id: this.accountId,
+        batch: statements.map((statement) => ({
+          sql: statement.sql,
+          params: statement.params as string[],
+        })),
+      });
+      return page.result.map((result) => ({
+        results: (result.results ?? []) as T[],
+        success: result.success ?? true,
+        meta: result.meta,
+      }));
+    } catch (error) {
+      throw cloudflareError(error);
+    }
+  }
+
+  // R2's object API requires slashes in object keys to be sent literally and
+  // forbids percent-encoding them as %2F. The official SDK's path encoder
+  // percent-encodes slashes, so object I/O stays on fetch.
+  // https://developers.cloudflare.com/api/go/resources/r2/subresources/buckets/subresources/objects/methods/get/
+  private objectUrl(key: string) {
+    const objectKey = key.split("/").map(encodeURIComponent).join("/");
+    return `${API_BASE}/accounts/${this.accountId}/r2/buckets/${this.bucket}/objects/${objectKey}`;
   }
 
   async getObject(key: string): Promise<Response> {
-    return fetch(
-      `${API_BASE}/accounts/${this.accountId}/r2/buckets/${this.bucket}/objects/${key
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/")}`,
-      { headers: { Authorization: `Bearer ${this.token}` } },
-    );
+    return fetch(this.objectUrl(key), {
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
   }
 
   async putObject(key: string, body: ArrayBuffer, contentType: string) {
-    const response = await fetch(
-      `${API_BASE}/accounts/${this.accountId}/r2/buckets/${this.bucket}/objects/${key
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/")}`,
-      {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${this.token}`, "Content-Type": contentType },
-        body,
-      },
-    );
+    const response = await fetch(this.objectUrl(key), {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${this.token}`, "Content-Type": contentType },
+      body,
+    });
     if (!response.ok) throw new Error(`R2 upload failed: ${response.status}`);
   }
 
   async deleteObject(key: string) {
-    const response = await fetch(
-      `${API_BASE}/accounts/${this.accountId}/r2/buckets/${this.bucket}/objects/${key
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/")}`,
-      { method: "DELETE", headers: { Authorization: `Bearer ${this.token}` } },
-    );
+    const response = await fetch(this.objectUrl(key), {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
     if (!response.ok) throw new Error(`R2 delete failed: ${response.status}`);
   }
 }

@@ -13,7 +13,7 @@ UI and API host that acts with your OAuth token.
 - Better Auth stateless Cloudflare OAuth
 - Hono + `@hono/zod-openapi` for `/api/v1`
 - Orval + TanStack Query generated client
-- Drizzle ORM + a D1 REST adapter
+- Drizzle ORM + the official Cloudflare TypeScript SDK over the D1 REST API
 - Static docs site at `/docs`
 
 ## Run locally
@@ -65,13 +65,16 @@ shared services
 ├── demo store             DEMO_MODE=1
 ├── agent tokens           AGENT_KV (encrypted session snapshot)
 └── live data plane
-    ├── Drizzle / D1 REST adapter
+    ├── Drizzle / official Cloudflare SDK (D1 REST)
     └── R2 object API
 ```
 
 SSR loaders and the Hono API share `src/server/services/*`; there is one business
 logic path. Browser mutations use the generated client. D1 writes keep using D1
 batch for atomicity; Drizzle transactions are not used over the REST transport.
+D1 queries and account listing go through the official `cloudflare` TypeScript
+SDK. R2 object I/O stays on the REST fetch path because R2 requires literal
+slashes in object keys, while the SDK percent-encodes them as `%2F`.
 
 See [docs/architecture.md](/docs/architecture) and the [docs site](/docs) for details.
 
@@ -161,5 +164,5 @@ before deploying.
 - Typed `/api/v1` contract and Orval generated client
 - Bearer agent tokens with `vault:read` / optional `capture:create`
 - Read-only `/mcp` server with five tools and citations
-- Drizzle schema and D1 REST adapter
+- Drizzle schema, official Cloudflare SDK and D1 adapter
 - Public docs site with build-time static prerendering

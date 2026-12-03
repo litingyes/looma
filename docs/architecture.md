@@ -23,7 +23,7 @@ src/server.ts（自定义 server entry）
 共享 service 层
 ├── demo store（DEMO_MODE=1）
 └── live data plane
-    ├── Drizzle ORM + D1 REST adapter
+    ├── Drizzle ORM + official Cloudflare SDK (D1 REST)
     └── R2 object API
 ```
 
@@ -34,7 +34,8 @@ src/server.ts（自定义 server entry）
 - 没有中央内容库。Item、Revision 和 Blob 存在用户自己的 D1 / R2。
 - Worker 是 stateless UI/API host，不持久化 Cloudflare access token。
 - Data plane 可替换：`DEMO_MODE=1` 使用内存 workspace；生产默认通过 OAuth
-  访问 Cloudflare REST。
+  访问 Cloudflare REST。D1 查询与 accounts 列表走官方 `cloudflare` SDK；
+  R2 对象走 fetch，因为 R2 要求 key 中的 `/` 原样发送。
 - Cloudflare access token 永远不下发到浏览器。
 
 ## Runtime topology
@@ -81,6 +82,11 @@ interface RequestContext {
 - `src/server/db/schema.ts` 是 Drizzle 类型来源。
 - `src/server/db/d1-adapter.ts` 把 `CloudflareDataPlane` 适配成
   `drizzle-orm/d1` 需要的 D1 接口。
+- `src/server/cloudflare.ts` 用官方 `cloudflare` SDK 的 tree-shakable client
+  执行 D1 `query`/`batch`，并读取 accounts；D1 请求保持 `maxRetries: 0`，
+  避免重试造成重复写入。
+- R2 对象 I/O 仍用 `fetch`：R2 API 要求 object key 中的 `/` 字面传输，SDK 的
+  path encoder 会把它编码成 `%2F`。
 - 读路径优先 Drizzle；复杂原子写入继续 `plane.batch`，保持 D1 batch 语义。
 - REST transport 上不使用 `db.transaction()`。
 

@@ -19,8 +19,9 @@ Worker 通过 OAuth access token 访问 Cloudflare REST API。
 `search_documents`。
 
 `src/server/db/d1-adapter.ts` 把现有 `CloudflareDataPlane` 适配成
-`drizzle-orm/d1` 需要的 D1 接口。查询仍走 Cloudflare D1 REST，写入仍走 D1
-batch，因此保持原有原子性；REST transport 上不使用 Drizzle transaction。
+`drizzle-orm/d1` 需要的 D1 接口。查询和 batch 仍走 Cloudflare D1 REST
+（通过官方 `cloudflare` SDK），写入仍走 D1 batch，因此保持原有原子性；
+REST transport 上不使用 Drizzle transaction。
 
 `search_fts` 是 FTS5 虚拟表，Drizzle schema 不表达它，搜索继续使用原始 SQL；
 1–2 个字符的 CJK 查询回退到 LIKE。
