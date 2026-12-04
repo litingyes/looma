@@ -9,15 +9,15 @@ order: 10
 
 Dashboard → Manage Account → OAuth clients → Create client.
 
-| Field | Value |
-|---|---|
-| Client name | Looma |
-| Response type | Code |
-| Grant type | Authorization Code + Refresh Token |
-| Token authentication | Client Secret (Basic) |
-| Redirect (local) | http://localhost:3000/api/auth/callback/cloudflare |
-| Redirect (prod) | https://<domain>/api/auth/callback/cloudflare |
-| Visibility | Private |
+| Field                | Value                                              |
+| -------------------- | -------------------------------------------------- |
+| Client name          | Looma                                              |
+| Response type        | Code                                               |
+| Grant type           | Authorization Code + Refresh Token                 |
+| Token authentication | Client Secret (Basic)                              |
+| Redirect (local)     | http://localhost:3000/api/auth/callback/cloudflare |
+| Redirect (prod)      | https://<domain>/api/auth/callback/cloudflare      |
+| Visibility           | Private                                            |
 
 Client name 保持 `Looma`（面向用户的显示名）；其他 Cloudflare 资源统一 `looma-*`，
 完整清单见 [Cloudflare resources](/docs/cloudflare-resources)。
@@ -28,7 +28,11 @@ scope ID 以 **Cloudflare 的 OAuth scopes API** 为准，而不是以 Better Au
 Cloudflare 的 `GET /oauth/scopes` 示例返回的是点号 ID，例如：
 
 ```json
-{ "id": "account.read", "name": "Account Read", "category": "account_and_billing" }
+{
+  "id": "account.read",
+  "name": "Account Read",
+  "category": "account_and_billing"
+}
 ```
 
 Cloudflare 文档的示例用 `account.read`；但 Dashboard 里这个 client 实际可选的账户
@@ -59,6 +63,41 @@ scope，尤其是 `user-details.read`：
 > Cloudflare OAuth client API 明确不接受冒号分隔的 scope。
 
 ## Troubleshooting
+
+### `state_mismatch` after returning from Cloudflare
+
+线上登录后停在 `/api/auth/error?error=state_mismatch`，说明回调请求里没有
+`better-auth.oauth_state` cookie，或 cookie 里的 state 与 URL 的 `state` 不一致。
+这个 cookie 是 **host-only** 的：它写在发起登录的域名上，回调也必须回到同一个
+域名。最常见的根因是 `wrangler.jsonc` 的 `APP_ORIGIN` 仍是
+`http://localhost:3000`，于是 authorize URL 的 `redirect_uri` 变成
+`http://localhost:3000/api/auth/callback/cloudflare`，回调离开了
+`https://looma.fervo.dev`，自然带不上该域名的 state cookie。
+
+检查线上的 authorize URL（无需完成授权）：
+
+```bash
+curl -sS -X POST https://looma.fervo.dev/api/auth/sign-in/social \
+  -H 'Content-Type: application/json' \
+  -H 'Origin: https://looma.fervo.dev' \
+  --data '{"provider":"cloudflare","callbackURL":"/setup/cloudflare"}'
+```
+
+返回的 `url` 里 `redirect_uri` 必须是
+`https://looma.fervo.dev/api/auth/callback/cloudflare`；同时响应应带
+`Set-Cookie: better-auth.oauth_state=...; Path=/; HttpOnly; SameSite=Lax`。
+如果看到 `redirect_uri=http%3A%2F%2Flocalhost...`，把 `wrangler.jsonc` 的
+`vars.APP_ORIGIN` 改成公网 `https` origin 后重新 `pnpm deploy`。`pnpm deploy`
+会先跑 `pnpm check:deploy`，拒绝 localhost/non-https 的 origin。
+
+OAuth client 的 Redirect 列表也要包含同一个公网回调
+（`https://looma.fervo.dev/api/auth/callback/cloudflare`）；改了域名或
+`APP_ORIGIN` 后两边必须同步，否则会在 Cloudflare 授权页得到
+`invalid redirect_uri`，而不是 `state_mismatch`。
+
+本地验证时，可以用 `wrangler dev` 打开 `/login`：带 state cookie 的回调应返回
+`invalid_code`（说明 state 已通过、只是 code 是假的）；不带 cookie 才会返回
+`state_mismatch`。
 
 ### `invalid_scope` / “not allowed to request scope 'user-details.read'”
 
@@ -100,6 +139,7 @@ Better Auth 官方文档只用于解释“为什么 provider 要 `user-details.r
 scope ID 本身以 Cloudflare 的 scopes API 为准。
 
 参考：
+
 - [Cloudflare List OAuth Scopes](https://developers.cloudflare.com/api/resources/iam/subresources/oauth_scopes/methods/list/)
 - [Cloudflare OAuth Client API](https://developers.cloudflare.com/api/resources/iam/subresources/oauth_clients/methods/update/)
 - [Better Auth × Cloudflare](https://better-auth.com/docs/authentication/cloudflare)

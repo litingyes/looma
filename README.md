@@ -153,7 +153,12 @@ pnpm deploy
 
 Set the real `database_id`, the KV `id` (binding `LOOMA_KV`), `APP_ORIGIN`,
 `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `R2_BUCKET_NAME` in `wrangler.jsonc`
-before deploying. In production, `APP_ORIGIN` is the Worker's `https` origin.
+before deploying. In production, `APP_ORIGIN` must be the exact public origin users
+open in the browser (`https://looma.fervo.dev` here), not `http://localhost:3000`:
+Better Auth derives the OAuth `redirect_uri` from it, and a localhost value sends the
+callback away from the domain that owns the `better-auth.oauth_state` cookie, which
+surfaces as `CODE: state_mismatch`. `pnpm deploy` runs `pnpm check:deploy` first and
+refuses a local or non-https origin.
 Existing deployments created before the rename should follow
 [Cloudflare resources](/docs/cloudflare-resources) once to rename the KV title.
 

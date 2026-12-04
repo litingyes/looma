@@ -32,7 +32,12 @@
   ],
   "vars": {
     "RUNTIME": "workers",
-    "APP_ORIGIN": "http://localhost:3000",
+    // Public origin of the deployed Worker. Better Auth uses it to build the
+    // OAuth redirect_uri and to mark auth cookies Secure, so it must match the
+    // domain users open in the browser (https://looma.fervo.dev). Leaving the
+    // localhost default here sends the OAuth callback to localhost:3000, where
+    // the browser has no state cookie, and login fails with `state_mismatch`.
+    "APP_ORIGIN": "https://looma.fervo.dev",
     "CLOUDFLARE_OAUTH_CLIENT_ID": "aaa42658e1b8e4a7cc1a506455e4391c",
     "CLOUDFLARE_ACCOUNT_ID": "60ba84d5641a4a670b302d77a8b4f832",
     "D1_DATABASE_ID": "f00ccf81-19a3-459c-8384-05c4d4b23cea",
