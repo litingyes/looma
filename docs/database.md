@@ -27,7 +27,7 @@ REST transport 上不使用 Drizzle transaction。
 1–2 个字符的 CJK 查询回退到 LIKE。
 
 Agent token 不进入 D1：token 元数据、secret hash 和加密的浏览器会话快照存在
-`AGENT_KV`，避免在用户内容库里增加控制面表。KV 未配置时 Agent access 返回
+`LOOMA_KV`（KV namespace `looma-kv`），避免在用户内容库里增加控制面表。KV 未配置时 Agent access 返回
 `503`，Settings 会显示创建命令。
 
 ## Migrations

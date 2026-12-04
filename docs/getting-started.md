@@ -45,6 +45,9 @@ pnpm wrangler r2 bucket create looma-blobs
 pnpm db:migrate:remote
 ```
 
+Agent token 需要的 KV namespace 是 `looma-kv`；资源命名、binding 和创建命令见
+[Cloudflare resources](/docs/cloudflare-resources)。
+
 3. 把 `CLOUDFLARE_ACCOUNT_ID`、`D1_DATABASE_ID`、`R2_BUCKET_NAME` 和 OAuth secret
    写入 `.env.local`。
 4. 重启 `pnpm dev`，访问 `/login`，完成 Cloudflare 授权。

@@ -10,7 +10,7 @@ export interface KVNamespaceLike {
 }
 
 interface WorkersEnv {
-  AGENT_KV?: KVNamespaceLike;
+  LOOMA_KV?: KVNamespaceLike;
 }
 
 export function isWorkersRuntime(): boolean {

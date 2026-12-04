@@ -86,8 +86,8 @@ async function resolveStore(): Promise<AgentTokenStore | null> {
   if (process.env.DEMO_MODE === "1" || !isWorkersRuntime()) return memoryStore;
 
   const env = await getWorkersEnv();
-  if (!env?.AGENT_KV) return null;
-  return new KvAgentTokenStore(env.AGENT_KV);
+  if (!env?.LOOMA_KV) return null;
+  return new KvAgentTokenStore(env.LOOMA_KV);
 }
 
 export async function getAgentTokenStore(): Promise<AgentTokenStore | null> {

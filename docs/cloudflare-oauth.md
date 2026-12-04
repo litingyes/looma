@@ -19,6 +19,9 @@ Dashboard → Manage Account → OAuth clients → Create client.
 | Redirect (prod) | https://<domain>/api/auth/callback/cloudflare |
 | Visibility | Private |
 
+Client name 保持 `Looma`（面向用户的显示名）；其他 Cloudflare 资源统一 `looma-*`，
+完整清单见 [Cloudflare resources](/docs/cloudflare-resources)。
+
 ## Required scopes
 
 scope ID 以 **Cloudflare 的 OAuth scopes API** 为准，而不是以 Better Auth 文档为准。

@@ -1,5 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // Cloudflare resource naming: Worker `looma`; supporting resources
+  // `looma-<role>` (D1 `looma-db`, R2 `looma-blobs`, KV `looma-kv`).
+  // Bindings use LOOMA_*; see docs/cloudflare-resources.md.
   "name": "looma",
   // Keep this at or before "today" in UTC: workerd/miniflare rejects a
   // compatibility date that is ahead of the current UTC day, which is easy to
@@ -19,10 +22,11 @@
   ],
   "r2_buckets": [{ "binding": "LOOMA_BLOBS", "bucket_name": "looma-blobs" }],
   // Agent tokens and their encrypted browser-session snapshot.
-  // Created with: wrangler kv namespace create AGENT_KV
+  // Namespace title: looma-kv
+  // Created with: wrangler kv namespace create looma-kv
   "kv_namespaces": [
     {
-      "binding": "AGENT_KV",
+      "binding": "LOOMA_KV",
       "id": "e0c8e74717a146f1a612a7f5ef66ce1f",
     },
   ],

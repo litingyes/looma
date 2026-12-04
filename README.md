@@ -63,7 +63,7 @@ src/server.ts (custom server entry)
                               ▼
 shared services
 ├── demo store             DEMO_MODE=1
-├── agent tokens           AGENT_KV (encrypted session snapshot)
+├── agent tokens           LOOMA_KV (encrypted session snapshot)
 └── live data plane
     ├── Drizzle / official Cloudflare SDK (D1 REST)
     └── R2 object API
@@ -87,6 +87,9 @@ pnpm exec wrangler d1 create looma-db
 pnpm exec wrangler r2 bucket create looma-blobs
 pnpm db:migrate:remote
 ```
+
+Resource names, bindings and the KV setup follow
+[Cloudflare resources](/docs/cloudflare-resources).
 
 Then set in `.env.local`:
 
@@ -141,16 +144,18 @@ before the callback if the client does not allow any requested scope.
 ```bash
 pnpm exec wrangler d1 create looma-db
 pnpm exec wrangler r2 bucket create looma-blobs
-pnpm exec wrangler kv namespace create AGENT_KV
+pnpm exec wrangler kv namespace create looma-kv
 pnpm db:migrate:remote
 pnpm exec wrangler secret put CLOUDFLARE_OAUTH_CLIENT_SECRET
 pnpm exec wrangler secret put BETTER_AUTH_SECRET
 pnpm deploy
 ```
 
-Set the real `database_id`, the `AGENT_KV` namespace id, `APP_ORIGIN`,
+Set the real `database_id`, the KV `id` (binding `LOOMA_KV`), `APP_ORIGIN`,
 `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `R2_BUCKET_NAME` in `wrangler.jsonc`
 before deploying. In production, `APP_ORIGIN` is the Worker's `https` origin.
+Existing deployments created before the rename should follow
+[Cloudflare resources](/docs/cloudflare-resources) once to rename the KV title.
 
 `wrangler.jsonc` points `main` at the custom server entry `src/server.ts`, which
 routes `/api/v1` and `/mcp` before falling back to SSR; Vite builds it into the

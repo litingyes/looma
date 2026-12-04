@@ -183,7 +183,7 @@ Agent 在回答里引用来源。
 
 | 现象 | 检查 |
 |---|---|
-| `503 agent_store_unavailable` | 创建/查看 token 时：运行 `wrangler kv namespace create AGENT_KV`，把 id 写进 `wrangler.jsonc` 并重新部署；MCP 在这种情况下会返回 401 |
+| `503 agent_store_unavailable` | 创建/查看 token 时：运行 `wrangler kv namespace create looma-kv`，把 id 写进 `wrangler.jsonc` 并重新部署；已有 `AGENT_KV` 的部署见 [Cloudflare resources](/docs/cloudflare-resources) 的改名步骤。MCP 在这种情况下会返回 401 |
 | `401 invalid_token` | token 是否完整、是否过期/撤销、是否用了 `Bearer` 前缀；也可能是浏览器会话已过期，请重新登录并创建 token |
 | `403 insufficient_scope` | token 只有 `vault:read` 时不能采集；重新创建并勾选允许采集 |
 | MCP client 连不上 | 客户端是否支持 header；试试 `mcp-remote`；确认 URL 是 `/mcp` |

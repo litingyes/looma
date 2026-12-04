@@ -88,7 +88,7 @@ export async function createAgentToken(
     throw new ApiError(
       503,
       "agent_store_unavailable",
-      "AGENT_KV is not configured. Run `wrangler kv namespace create AGENT_KV` and add the binding.",
+      "LOOMA_KV is not configured. Run `wrangler kv namespace create looma-kv` and add the binding.",
     );
   }
 
@@ -180,7 +180,7 @@ export async function listAgentTokens(ctx: RequestContext): Promise<AgentAccessS
       demo,
       tokens: [],
       mcpUrl,
-      error: "AGENT_KV is not configured. Run `wrangler kv namespace create AGENT_KV`.",
+      error: "LOOMA_KV is not configured. Run `wrangler kv namespace create looma-kv`.",
     };
   }
 
@@ -198,7 +198,7 @@ export async function revokeAgentToken(ctx: RequestContext, tokenId: string) {
   const viewer = await requireViewer(ctx);
   const store = await getAgentTokenStore();
   if (!store) {
-    throw new ApiError(503, "agent_store_unavailable", "AGENT_KV is not configured.");
+    throw new ApiError(503, "agent_store_unavailable", "LOOMA_KV is not configured.");
   }
 
   const record = await store.get(tokenId);

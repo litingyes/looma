@@ -271,7 +271,7 @@ function AgentAccessCard({
 
         {!agent.configured ? (
           <div className="rounded-md border border-dashed p-3">
-            <div className="text-[12px] font-medium">AGENT_KV 未配置</div>
+            <div className="text-[12px] font-medium">LOOMA_KV 未配置</div>
             <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
               创建 KV namespace，把 id 写进{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
@@ -280,7 +280,7 @@ function AgentAccessCard({
               后重新部署。
             </p>
             <pre className="mt-2 overflow-x-auto rounded bg-muted/50 p-2 font-mono text-[10px] text-foreground/80">
-              wrangler kv namespace create AGENT_KV
+              wrangler kv namespace create looma-kv
             </pre>
           </div>
         ) : (

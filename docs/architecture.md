@@ -116,23 +116,23 @@ Settings（浏览器会话）
        ├─ 读取当前 Cloudflare account / vault
        ├─ getCloudflareAccessToken（必要时刷新）
        ├─ 过滤并 seal better-auth.session_* / account_data cookie
-       └─ AGENT_KV.put(`agent:<id>`, record, 30d)
+       └─ LOOMA_KV.put(`agent:<id>`, record, 30d)
 
 Agent（Bearer）
   ├─ POST /mcp 或 GET /api/v1/*
-  ├─ AGENT_KV.get → 校验 secret hash / expiry / revoked
+  ├─ LOOMA_KV.get → 校验 secret hash / expiry / revoked
   ├─ 解封 cookie jar + 注入 looma_cf(selection)
   ├─ 复用 getViewer / getWorkspace / getDataPlane
   ├─ scope + zone 策略（library / archive）
   └─ 把刷新后的 Set-Cookie 合并回 KV
 ```
 
-- `AGENT_KV` 只存 token 元数据、secret hash 和加密的浏览器会话快照；不存用户内容。
+- `LOOMA_KV`（namespace `looma-kv`）只存 token 元数据、secret hash 和加密的浏览器会话快照；不存用户内容。
 - token 是 opaque 字符串 `looma_agent_<id>_<secret>`，服务端只存 hash；明文只显示一次。
 - token 绑定创建时的 Cloudflare account 和 Vault；Agent 不能通过参数切换。
 - REST 的 Bearer 只开放 `vault:read` 与可选 `capture:create`；MCP 永远只读。
 - 本地 `pnpm dev` 没有 Cloudflare Vite Plugin，使用内存 token store；生产走
-  `cloudflare:workers` 的 `AGENT_KV` binding。
+  `cloudflare:workers` 的 `LOOMA_KV` binding。
 - 撤销写 `revokedAt` 墓碑；KV 最终一致，跨 colo 传播最多约 60 秒。
 
 ## Auth

@@ -37,6 +37,7 @@ src/
 - API 契约以 `src/server/api/routes.ts` 和 `schemas.ts` 为源，生成物不要手改。
 - 新读代码优先使用 Drizzle；复杂原子写入继续使用 `plane.batch`。
 - 用户内容、revision 和 blob 只存在用户自己的 D1/R2。
+- Cloudflare 资源统一 `looma-<role>`，Worker 为 `looma`；binding 统一 `LOOMA_*`。新增资源前先更新 [Cloudflare resources](/docs/cloudflare-resources)。
 
 ## Generated code
 
