@@ -145,15 +145,16 @@ pnpm exec wrangler kv namespace create AGENT_KV
 pnpm db:migrate:remote
 pnpm exec wrangler secret put CLOUDFLARE_OAUTH_CLIENT_SECRET
 pnpm exec wrangler secret put BETTER_AUTH_SECRET
-pnpm build
-pnpm exec wrangler deploy
+pnpm deploy
 ```
 
 Set the real `database_id`, the `AGENT_KV` namespace id, `APP_ORIGIN`,
 `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and `R2_BUCKET_NAME` in `wrangler.jsonc`
-before deploying.
-`wrangler.jsonc` points `main` at the built `dist/server/server.js`, so run
-`pnpm build` before `wrangler deploy`.
+before deploying. In production, `APP_ORIGIN` is the Worker's `https` origin.
+
+`wrangler.jsonc` points `main` at the custom server entry `src/server.ts`, which
+routes `/api/v1` and `/mcp` before falling back to SSR; Vite builds it into the
+Worker. `pnpm deploy` runs `pnpm build` first, so always deploy through it.
 
 ## Current slice
 

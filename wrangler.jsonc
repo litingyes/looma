@@ -1,9 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "looma",
-  "compatibility_date": "2026-12-04",
+  // Keep this at or before "today" in UTC: workerd/miniflare rejects a
+  // compatibility date that is ahead of the current UTC day, which is easy to
+  // hit when generating the date from a UTC+ timezone (e.g. Asia/Shanghai).
+  // It must also not exceed the date supported by the pinned workerd binary
+  // (workerd 1.20261129.1 supports up to 2026-11-30).
+  "compatibility_date": "2026-11-30",
   "compatibility_flags": ["nodejs_compat"],
-  "main": "@tanstack/react-start/server-entry",
+  "main": "./src/server.ts",
   "observability": { "enabled": true },
   "d1_databases": [
     {
@@ -14,11 +19,11 @@
   ],
   "r2_buckets": [{ "binding": "LOOMA_BLOBS", "bucket_name": "looma-blobs" }],
   // Agent tokens and their encrypted browser-session snapshot.
-  // Create with: wrangler kv namespace create AGENT_KV
+  // Created with: wrangler kv namespace create AGENT_KV
   "kv_namespaces": [
     {
       "binding": "AGENT_KV",
-      "id": "00000000000000000000000000000000",
+      "id": "e0c8e74717a146f1a612a7f5ef66ce1f",
     },
   ],
   "vars": {
