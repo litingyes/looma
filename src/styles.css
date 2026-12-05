@@ -4,8 +4,18 @@
 @import "@fontsource-variable/geist-mono";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
+@import "./typeset.css";
 
 @custom-variant dark (&:is(.dark *));
+
+.typeset-docs {
+  --typeset-font-body: var(--font-inter);
+  --typeset-font-heading: var(--font-inter);
+  --typeset-font-mono: var(--font-geist-mono);
+  --typeset-size: 16px;
+  --typeset-leading: 1.6;
+  --typeset-flow: 1em;
+}
 
 @theme inline {
   --font-sans: "Inter Variable", sans-serif;
@@ -56,6 +66,9 @@
 
 :root {
   --radius: 0.625rem;
+  --font-inter: "Inter Variable", sans-serif;
+  --font-geist: "Geist Variable", sans-serif;
+  --font-geist-mono: "Geist Mono Variable", monospace;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
