@@ -14,6 +14,12 @@ import {
   itemRelationSchema,
   itemSummarySchema,
   listItemsQuerySchema,
+  listProposalsQuerySchema,
+  proposalApprovalSchema,
+  proposalDetailSchema,
+  proposalIdParamsSchema,
+  proposalSummarySchema,
+  rejectProposalInputSchema,
   relationsQuerySchema,
   revisionParamsSchema,
   searchQuerySchema,
@@ -452,6 +458,80 @@ export const deleteCollectionRoute = createRoute({
   },
 });
 
+export const listProposalsRoute = createRoute({
+  method: "get",
+  path: "/api/v1/proposals",
+  operationId: "listProposals",
+  tags: ["proposals"],
+  summary: "List agent proposals; agents see only their own",
+  security: secured,
+  request: { query: listProposalsQuerySchema },
+  responses: {
+    200: {
+      description: "Proposals",
+      content: { "application/json": { schema: z.array(proposalSummarySchema) } },
+    },
+    ...errorResponses,
+  },
+});
+
+export const getProposalRoute = createRoute({
+  method: "get",
+  path: "/api/v1/proposals/{proposalId}",
+  operationId: "getProposal",
+  tags: ["proposals"],
+  summary: "Proposal detail with a before/after preview",
+  security: secured,
+  request: { params: proposalIdParamsSchema },
+  responses: {
+    200: {
+      description: "Proposal",
+      content: { "application/json": { schema: proposalDetailSchema } },
+    },
+    ...errorResponses,
+  },
+});
+
+export const approveProposalRoute = createRoute({
+  method: "post",
+  path: "/api/v1/proposals/{proposalId}/approve",
+  operationId: "approveProposal",
+  tags: ["proposals"],
+  summary: "Approve a proposal and append the revision (cookie only)",
+  security: [{ cookieAuth: [] }],
+  request: { params: proposalIdParamsSchema },
+  responses: {
+    200: {
+      description: "Applied proposal",
+      content: { "application/json": { schema: proposalApprovalSchema } },
+    },
+    ...errorResponses,
+  },
+});
+
+export const rejectProposalRoute = createRoute({
+  method: "post",
+  path: "/api/v1/proposals/{proposalId}/reject",
+  operationId: "rejectProposal",
+  tags: ["proposals"],
+  summary: "Reject a proposal (cookie only)",
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: proposalIdParamsSchema,
+    body: {
+      required: false,
+      content: { "application/json": { schema: rejectProposalInputSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Rejected proposal",
+      content: { "application/json": { schema: proposalDetailSchema } },
+    },
+    ...errorResponses,
+  },
+});
+
 export const apiRouteDefinitions = [
   healthRoute,
   listItemsRoute,
@@ -467,6 +547,10 @@ export const apiRouteDefinitions = [
   getItemRelationsRoute,
   getInboxRoute,
   getStatsRoute,
+  listProposalsRoute,
+  getProposalRoute,
+  approveProposalRoute,
+  rejectProposalRoute,
   captureNoteRoute,
   updateMetadataRoute,
   updateContentRoute,

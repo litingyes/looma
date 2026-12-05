@@ -6,6 +6,10 @@ import type {
   AgentTokenRecord,
   Collection,
   InboxJob,
+  ProposalApproval,
+  ProposalDetail,
+  ProposalStatus,
+  ProposalSummary,
   ItemDetail,
   ItemSummary,
   OAuthGrantSummary,
@@ -28,6 +32,12 @@ import {
   searchItems as searchItemsService,
 } from "./services/items";
 import { listCollections as listCollectionsService } from "./services/collections";
+import {
+  approveProposal as approveProposalService,
+  getProposal as getProposalService,
+  listProposals as listProposalsService,
+  rejectProposal as rejectProposalService,
+} from "./services/proposals";
 import { getViewer as getViewerService, requireViewer } from "./session";
 import { getWorkspaceStatus as getWorkspaceStatusService } from "./workspace";
 import { approveAuthorizeRequest, getAuthorizeViewForParams } from "./oauth/authorize";
@@ -92,6 +102,34 @@ export const getInbox = createServerFn({ method: "GET" }).handler(
 export const getStats = createServerFn({ method: "GET" }).handler(async (): Promise<VaultStats> =>
   withUiAuth(() => getStatsService(serverRequestContext())),
 );
+
+export const listProposals = createServerFn({ method: "GET" })
+  .validator((data: { status?: ProposalStatus; limit?: number }) => data)
+  .handler(async ({ data }): Promise<ProposalSummary[]> =>
+    withUiAuth(() => listProposalsService(serverRequestContext(), data)),
+  );
+
+export const getProposal = createServerFn({ method: "GET" })
+  .validator((data: { proposalId: string }) => data)
+  .handler(async ({ data }): Promise<ProposalDetail | null> =>
+    withUiAuth(() => getProposalService(serverRequestContext(), data.proposalId)),
+  );
+
+export const approveProposal = createServerFn({ method: "POST" })
+  .validator((data: { proposalId: string }) => data)
+  .handler(async ({ data }): Promise<ProposalApproval> => {
+    assertSameOrigin();
+    return withUiAuth(() => approveProposalService(serverRequestContext(), data.proposalId));
+  });
+
+export const rejectProposal = createServerFn({ method: "POST" })
+  .validator((data: { proposalId: string; note?: string }) => data)
+  .handler(async ({ data }): Promise<ProposalDetail> => {
+    assertSameOrigin();
+    return withUiAuth(() =>
+      rejectProposalService(serverRequestContext(), data.proposalId, data.note),
+    );
+  });
 
 export const getAgentAccess = createServerFn({ method: "GET" }).handler(
   async (): Promise<AgentAccessSummary> =>

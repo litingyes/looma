@@ -83,8 +83,8 @@ Sign-in lands on `/setup/cloudflare`, which is a gate rather than a plain form:
   `looma-blobs`, and the `vault_default` row. The result renders as a progress
   card with `ready`, `action_required`, `blocked` and `pending` steps.
 - `provisionWorkspaceStep` (POST) performs exactly one fixed write per call:
-  create the D1 database, apply `migrations/0001_data.sql`, create the R2
-  bucket, or initialize the vault. It requires `consent: true` from the
+  create the D1 database, apply the bundled migrations (`0001` + `0002`), create
+  the R2 bucket, or initialize the vault. It requires `consent: true` from the
   authorization panel, rejects pinned-database creation, and is idempotent, so
   a retry adopts an existing resource instead of duplicating it.
 - `finalizeWorkspace` (POST) re-checks and records `readyAt` when everything is
@@ -93,9 +93,10 @@ Sign-in lands on `/setup/cloudflare`, which is a gate rather than a plain form:
 - The app gate checks `readyAt` plus a resolved database id (from the cookie or
   `D1_DATABASE_ID`) on every navigation. It does not call Cloudflare, so the
   gate stays cheap; a stale workspace errors into the setup page.
-- The schema step sends the bundled `migrations/0001_data.sql` (`?raw`) through
-  one D1 query. D1 executes semicolon-separated statements as a batch, and every
-  baseline statement is `IF NOT EXISTS`, so re-running is safe.
+- The schema step sends the bundled migrations (`0001_data.sql`,
+  `0002_proposals.sql`) through D1. Every statement is `IF NOT EXISTS`, so
+  re-running is safe, and an existing workspace can pick up `proposals` without
+  a manual migration.
 - `LOOMA_KV` is deployment-level; the setup card reports it as optional and
   never tries to create it.
 
@@ -103,8 +104,9 @@ Sign-in lands on `/setup/cloudflare`, which is a gate rather than a plain form:
 
 - D1 tables: `vaults`, `sources`, `items`, `revisions`, `blobs`, `relations`,
   `collections`, `collection_items`, `tags`, `item_tags`, `activities`,
-  `processing_jobs`, `search_documents`, `search_fts`. Collections and export
-  reuse these baseline tables; no new tables were added for either.
+  `proposals`, `processing_jobs`, `search_documents`, `search_fts`. Collections
+  and export reuse the baseline tables; `proposals` is the only table added for
+  agent writes (migration `0002_proposals.sql`).
 - Revisions are append-only, enforced by SQLite triggers.
 - A revision commit uses a conditional INSERT plus a CAS batch, so a conflict
   never leaves an orphan revision.
@@ -137,6 +139,40 @@ manifest instead of failing the whole export.
 Item export returns Markdown with front matter for text items; binary items keep
 using the blob download. Both export routes require `export:create` for Bearer
 tokens. A live vault export writes one `vault.export` activity.
+
+## MCP writes and proposals
+
+MCP is a thin adapter over `src/server/services/*`, so an Agent write follows the
+same revision, search and activity rules as the UI:
+
+```text
+MCP tool (capture_note / update_content / update_item / restore_revision)
+  ├─ resolve policy from scopes
+  │    vault:write  → direct
+  │    vault:propose → proposal
+  │    capture:create → direct capture only
+  ├─ direct: items service → conditional revision batch → D1 + activity
+  └─ review: proposals row → Inbox → approve (human)
+       ├─ re-check base_revision_id against the item's current revision
+       ├─ apply through the items service with expectedRevisionId
+       ├─ mark applied, record result ids, write proposal.approve
+       └─ reject/conflict/expired are terminal states
+```
+
+- A proposal stores the normalized payload plus the base revision. The Agent
+  owns it by `owner_id`: the manual token id, or the OAuth **grant** id, so a
+  hourly access-token rotation does not orphan it.
+- Approval is cookie-only. The revision author is the human approver; its
+  `metadata_json` records `proposedBy` and `proposalId`. Direct writes use
+  `agent:<tokenId>` as the author.
+- Direct revision writes are conditional: the revision insert and the item
+  update are guarded by `current_revision_id`, and the search/activity writes
+  only run if the new revision exists. The batch is atomic; a mismatch returns
+  `409 revision_conflict` instead of leaving a partial commit.
+- Proposals expire after seven days. Stale or missing targets become `conflict`;
+  an applied proposal is idempotent on retry.
+- `clientRequestId` uses a 24-hour idempotency record; rate limits are
+  best-effort KV fixed windows (120 MCP requests/minute, 30 writes/hour).
 
 ## Data access
 
@@ -213,9 +249,11 @@ MCP OAuth
   binding (`clientId`, `grantId`, `audience`); it is accepted only by `/mcp`.
 - A token or grant is bound to the Cloudflare account and Vault it was created
   with; neither can switch them through parameters.
-- REST Bearer tokens expose `vault:read` plus optional `capture:create` and
-  `export:create`; MCP is always read-only. OAuth scopes are `vault:read` plus the
-  AS-level `offline_access`.
+- REST Bearer tokens expose `vault:read` plus optional `capture:create`,
+  `vault:propose`, `vault:write` and `export:create`. `vault:propose` is
+  MCP-first and only creates reviewable proposals; `vault:write` enables direct
+  MCP and REST edits and implies capture. OAuth scopes are the same read/propose/
+  write set plus the AS-level `offline_access`.
 - OAuth uses DCR only; CIMD is a follow-up. Authorization codes are 5 minutes and
   single-use; access tokens are 1 hour; refresh tokens are 30 days and rotate.
 - Local `pnpm dev` has no Cloudflare Vite Plugin, so it uses in-memory stores;

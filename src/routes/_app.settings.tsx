@@ -232,6 +232,7 @@ function AgentAccessCard({
   const [expiresInDays, setExpiresInDays] = useState(30);
   const [allowCapture, setAllowCapture] = useState(false);
   const [allowExport, setAllowExport] = useState(false);
+  const [writePolicy, setWritePolicy] = useState<"none" | "review" | "direct">("none");
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ token: string; record: AgentTokenRecord } | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -246,6 +247,8 @@ function AgentAccessCard({
     try {
       const scopes: AgentScope[] = ["vault:read"];
       if (allowCapture) scopes.push("capture:create");
+      if (writePolicy === "review") scopes.push("vault:propose");
+      if (writePolicy === "direct") scopes.push("vault:write");
       if (allowExport) scopes.push("export:create");
 
       const result = await createTokenFn({
@@ -300,7 +303,13 @@ function AgentAccessCard({
           <KeyRound className="size-4 text-muted-foreground" />
           {t("settings.agentAccess")}
           <Badge variant="outline" className="ml-auto h-5 font-mono text-[9px] uppercase">
-            {agent.demo ? t("common.demo") : t("common.readOnly")}
+            {agent.demo
+              ? t("common.demo")
+              : agent.tokens.some((token) => token.scopes.includes("vault:write"))
+                ? t("settings.badgeDirect")
+                : agent.tokens.some((token) => token.scopes.includes("vault:propose"))
+                  ? t("settings.badgeReview")
+                  : t("settings.badgeReadOnly")}
           </Badge>
         </CardTitle>
       </CardHeader>
@@ -351,15 +360,44 @@ function AgentAccessCard({
               </Button>
             </div>
 
+            <div className="grid gap-2">
+              <label className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                <span className="w-24 shrink-0 font-medium text-foreground/80">
+                  {t("settings.writeAccess")}
+                </span>
+                <select
+                  value={writePolicy}
+                  onChange={(event) =>
+                    setWritePolicy(event.target.value as "none" | "review" | "direct")
+                  }
+                  className="h-8 rounded-md border border-input bg-background px-2 text-[11px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <option value="none">{t("settings.writeNone")}</option>
+                  <option value="review">{t("settings.writeReview")}</option>
+                  <option value="direct">{t("settings.writeDirect")}</option>
+                </select>
+              </label>
+              <p className="text-[10px] leading-4 text-muted-foreground">
+                {writePolicy === "review"
+                  ? t("settings.writeReviewHint")
+                  : writePolicy === "direct"
+                    ? t("settings.writeDirectWarning")
+                    : t("settings.agentDescription")}
+              </p>
+            </div>
+
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               <label className="flex w-fit items-center gap-2 text-[11px] text-muted-foreground">
                 <input
                   type="checkbox"
-                  checked={allowCapture}
+                  checked={allowCapture || writePolicy === "direct"}
+                  disabled={writePolicy === "direct"}
                   onChange={(event) => setAllowCapture(event.target.checked)}
                   className="size-3.5 accent-foreground"
                 />
-                {t("settings.allowCapture")}
+                {writePolicy === "direct"
+                  ? t("settings.writeIncludedCapture")
+                  : t("settings.allowCapture")}
               </label>
               <label className="flex w-fit items-center gap-2 text-[11px] text-muted-foreground">
                 <input

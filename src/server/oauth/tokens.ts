@@ -10,16 +10,20 @@ import { normalizeResource } from "./resource";
 import { getOAuthStore } from "./store";
 import {
   MCP_SCOPE_OFFLINE,
-  MCP_SCOPE_READ,
   OAUTH_ACCESS_TOKEN_TTL_SECONDS,
   OAUTH_GRANT_TTL_SECONDS,
   OAUTH_REFRESH_TOKEN_TTL_SECONDS,
+  type MCPScope,
   type OAuthGrantRecord,
   type OAuthGrantSummary,
   type OAuthTokenResponse,
 } from "./types";
 
-const TOKEN_SCOPES: AgentScope[] = [MCP_SCOPE_READ];
+function tokenScopes(scopes: MCPScope[]): AgentScope[] {
+  return scopes.filter(
+    (scope): scope is Exclude<MCPScope, typeof MCP_SCOPE_OFFLINE> => scope !== MCP_SCOPE_OFFLINE,
+  );
+}
 const REUSED_REFRESH_TOMBSTONE_SECONDS = 5 * 60;
 const REVOKED_GRANT_TTL_SECONDS = 24 * 60 * 60;
 
@@ -110,7 +114,7 @@ export async function exchangeAuthorizationCode(
     access = await createAgentTokenRecord({
       userId: grant.userId,
       name: tokenTokenName(client),
-      scopes: TOKEN_SCOPES,
+      scopes: tokenScopes(codeRecord.scopes),
       selection: grant.selection,
       sealedCookies: grant.cookies,
       expiresAt: now + OAUTH_ACCESS_TOKEN_TTL_SECONDS * 1000,
@@ -221,7 +225,7 @@ export async function refreshOAuthToken(
     access = await createAgentTokenRecord({
       userId: grant.userId,
       name: tokenTokenName(client),
-      scopes: TOKEN_SCOPES,
+      scopes: tokenScopes(grant.scopes),
       selection: grant.selection,
       sealedCookies: grant.cookies,
       expiresAt: now + OAUTH_ACCESS_TOKEN_TTL_SECONDS * 1000,

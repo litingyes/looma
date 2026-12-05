@@ -1,4 +1,4 @@
-import { MCP_SCOPE_OFFLINE, MCP_SCOPE_READ } from "./types";
+import { MCP_SCOPE_OFFLINE, MCP_SCOPE_PROPOSE, MCP_SCOPE_READ, MCP_SCOPE_WRITE } from "./types";
 
 export function oauthOrigin() {
   const raw = process.env.APP_ORIGIN ?? "http://localhost:3000";
@@ -22,7 +22,7 @@ export function protectedResourceMetadata() {
   return {
     resource: `${origin}/mcp`,
     authorization_servers: [origin],
-    scopes_supported: [MCP_SCOPE_READ],
+    scopes_supported: [MCP_SCOPE_READ, MCP_SCOPE_PROPOSE, MCP_SCOPE_WRITE],
     bearer_methods_supported: ["header"],
     resource_documentation: `${origin}/docs/mcp`,
   };
@@ -36,7 +36,7 @@ export function authorizationServerMetadata() {
     token_endpoint: `${origin}/oauth/token`,
     registration_endpoint: `${origin}/oauth/register`,
     revocation_endpoint: `${origin}/oauth/revoke`,
-    scopes_supported: [MCP_SCOPE_READ, MCP_SCOPE_OFFLINE],
+    scopes_supported: [MCP_SCOPE_READ, MCP_SCOPE_PROPOSE, MCP_SCOPE_WRITE, MCP_SCOPE_OFFLINE],
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],

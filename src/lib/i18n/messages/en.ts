@@ -213,6 +213,30 @@ export const en = {
   "inbox.processing": "Processing",
   "inbox.inFlight": "{count} in flight",
   "inbox.emptyProcessing": "Nothing is processing.",
+  "inbox.proposals": "Agent proposals",
+  "inbox.proposalsCount": "{count} waiting",
+  "inbox.proposalReview": "Review",
+  "inbox.proposalApprove": "Approve",
+  "inbox.proposalReject": "Reject",
+  "inbox.proposalRejectNote": "Optional note for the agent",
+  "inbox.proposalApproved": "Proposal applied.",
+  "inbox.proposalRejected": "Proposal rejected.",
+  "inbox.proposalConflict": "This item changed after the proposal was created.",
+  "inbox.proposalPreview": "Proposal preview",
+  "inbox.proposalStale":
+    "The target changed since this proposal was created. Approving may be rejected.",
+  "inbox.proposalTruncated": "Preview truncated. The full payload is kept for apply.",
+  "inbox.proposalBefore": "Current",
+  "inbox.proposalAfter": "Proposed",
+  "proposal.tool.capture_note": "New note",
+  "proposal.tool.update_content": "Content edit",
+  "proposal.tool.update_item": "Metadata edit",
+  "proposal.tool.restore_revision": "Revision restore",
+  "proposal.status.proposed": "waiting",
+  "proposal.status.applied": "applied",
+  "proposal.status.rejected": "rejected",
+  "proposal.status.conflict": "conflict",
+  "proposal.status.expired": "expired",
   "inbox.recent": "Recent captures",
   "inbox.retryToast": "Retry queued",
   "inbox.retryToastDescription": "Demo mode does not re-parse anything.",
@@ -344,7 +368,7 @@ export const en = {
   "settings.rebuildToast": "Index rebuild will use D1 REST.",
   "settings.agentAccess": "Agent access",
   "settings.agentDescription":
-    "Agents read through Looma tokens; the Cloudflare access token never reaches the client. MCP exposes library / archive only, excluding workspace and deleted items by default.",
+    "Agents read and write through Looma tokens; the Cloudflare access token never reaches the client. MCP exposes library / archive only, excluding workspace and deleted items by default.",
   "settings.kvMissingTitle": "LOOMA_KV is not configured",
   "settings.kvMissingDescription": "Create a KV namespace, add its id to",
   "settings.kvMissingSuffix": "and redeploy.",
@@ -355,7 +379,19 @@ export const en = {
   "settings.tokenCreated": "Token created. It is shown only once.",
   "settings.tokenCreateFailed": "Couldn't create the token.",
   "settings.tokenNameRequired": "Give the token a name.",
-  "settings.allowCapture": "Allow capture (capture:create); MCP still requires vault:read",
+  "settings.writeAccess": "Write access",
+  "settings.badgeDirect": "direct write",
+  "settings.badgeReview": "review",
+  "settings.badgeReadOnly": "read-only",
+  "settings.writeNone": "Read-only",
+  "settings.writeReview": "Review (vault:propose)",
+  "settings.writeDirect": "Direct (vault:write)",
+  "settings.writeReviewHint":
+    "Edits wait in the Inbox until you approve them. Capture is proposed too unless you tick Allow capture below.",
+  "settings.writeDirectWarning":
+    "Edits apply immediately and append revisions. Only grant this to a client you trust.",
+  "settings.writeIncludedCapture": "Direct write includes capture.",
+  "settings.allowCapture": "Allow capture (capture:create) without the write scope",
   "settings.shownOnce": "Shown once",
   "settings.copyToken": "Copy token",
   "settings.allowExport": "Allow export (export:create)",
@@ -450,6 +486,8 @@ export const en = {
   "errors.restoreFailed": "Restore failed.",
   "errors.createFailed": "Couldn't create the token.",
   "errors.revokeFailed": "Couldn't revoke the token.",
+  "errors.proposalApproveFailed": "Couldn't apply the proposal.",
+  "errors.proposalRejectFailed": "Couldn't reject the proposal.",
   "errors.copyFailed": "Copy failed. Select the text manually.",
 
   "oauth.eyebrow": "Authorization",
@@ -464,6 +502,12 @@ export const en = {
   "oauth.scopes": "Requested access",
   "oauth.scope.vaultRead":
     "Read items, search results, context, relations, collections and blobs in this vault.",
+  "oauth.scope.vaultPropose":
+    "Submit edits as proposals. Nothing changes until you approve it in the Looma inbox.",
+  "oauth.scope.vaultWrite":
+    "Edit items directly, including new revisions, without a review step. Only grant this to a client you trust.",
+  "oauth.writeWarning":
+    "This client is asking for direct write access. Approve only if you trust it to change your vault without review.",
   "oauth.scope.offlineAccess":
     "Stay connected: allow this client to refresh access without asking you again.",
   "oauth.warning":

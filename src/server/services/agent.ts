@@ -1,5 +1,6 @@
 import { demoSummary } from "@/lib/demo-data";
 import type {
+  AgentScope,
   ContextCitation,
   ContextItem,
   ContextPackage,
@@ -9,6 +10,7 @@ import type {
   ItemSummary,
   Zone,
 } from "@/lib/types";
+import { sql } from "drizzle-orm";
 import type { RequestContext } from "../context";
 import { demoStore } from "../demo/store";
 import { ApiError } from "../errors";
@@ -16,6 +18,7 @@ import {
   getLiveItem,
   getLiveRelations,
   getLiveRevisionContent,
+  listLiveItems,
   searchLiveItems,
   sha256Hex,
 } from "../live";
@@ -23,15 +26,20 @@ import { requireViewer } from "../session";
 import { getWorkspace, type Workspace } from "../workspace";
 import { getStats } from "./items";
 import { demoItemRelations } from "./items";
+import { listCollections } from "./collections";
+import { countPendingProposals } from "./proposals";
 import type {
   AgentContextInput,
+  AgentListInput,
   AgentOverview,
   AgentReadInput,
   AgentReadItem,
   AgentRelationsInput,
+  AgentRevisionInput,
   AgentSearchHit,
   AgentSearchInput,
 } from "../agent/types";
+import { agentWritePolicy } from "../agent/types";
 
 export const AGENT_ZONES: Zone[] = ["library", "archive"];
 
@@ -63,14 +71,40 @@ function truncateBytes(value: string, maxBytes: number) {
   };
 }
 
+function matchesCollection(item: ItemSummary, collection?: string) {
+  if (!collection) return true;
+  return item.collection === collection || item.collectionId === collection;
+}
+
 function includesFilters(
   item: ItemSummary,
-  filters: { kinds?: string[]; tags?: string[]; since?: number },
+  filters: { kinds?: string[]; tags?: string[]; since?: number; collection?: string },
 ) {
   if (filters.kinds?.length && !filters.kinds.includes(item.kind)) return false;
   if (filters.tags?.length && !filters.tags.every((tag) => item.tags.includes(tag))) return false;
   if (filters.since !== undefined && item.updatedAt < filters.since) return false;
+  if (!matchesCollection(item, filters.collection)) return false;
   return true;
+}
+
+function encodeCursor(value: { updatedAt: number; id: string }) {
+  const raw = JSON.stringify(value);
+  return btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function decodeCursor(value: string | undefined) {
+  if (!value) return undefined;
+  try {
+    const padded = value.replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
+    const parsed = JSON.parse(raw) as { updatedAt?: unknown; id?: unknown };
+    if (typeof parsed.updatedAt !== "number" || typeof parsed.id !== "string") {
+      throw new Error("invalid cursor");
+    }
+    return { updatedAt: parsed.updatedAt, id: parsed.id };
+  } catch {
+    throw new ApiError(400, "invalid_cursor", "The pagination cursor is invalid.");
+  }
 }
 
 async function searchFromWorkspace(
@@ -186,17 +220,26 @@ export async function searchAgentItems(
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   const limit = clamp(input.limit, 20, 1, 50);
-  const hasFilters = Boolean(input.kind || input.tags?.length || input.since !== undefined);
+  const offset = clamp(input.offset, 0, 0, 200);
+  const hasFilters = Boolean(
+    input.kind || input.tags?.length || input.since !== undefined || input.collection,
+  );
   const items = await searchFromWorkspace(
     workspace,
     input.query,
-    hasFilters ? Math.min(100, limit * 3) : limit,
+    hasFilters ? Math.min(200, (limit + offset) * 3) : limit + offset,
   );
 
   const filtered = items
     .filter((item) => !input.kind || item.kind === input.kind)
-    .filter((item) => includesFilters(item, { tags: input.tags, since: input.since }))
-    .slice(0, limit);
+    .filter((item) =>
+      includesFilters(item, {
+        tags: input.tags,
+        since: input.since,
+        collection: input.collection,
+      }),
+    )
+    .slice(offset, offset + limit);
 
   return {
     query: input.query,
@@ -212,6 +255,154 @@ export async function searchAgentItems(
       tags: item.tags,
     })),
   };
+}
+
+export async function listAgentItems(
+  ctx: RequestContext,
+  input: AgentListInput,
+): Promise<{ items: ItemSummary[]; nextCursor?: string }> {
+  await requireViewer(ctx);
+  const workspace = await getWorkspace(ctx);
+  const limit = clamp(input.limit, 20, 1, 100);
+  const cursor = decodeCursor(input.cursor);
+  const tags = input.tags?.filter(Boolean).slice(0, 10);
+  const fetchLimit = tags?.length ? Math.min(300, limit * 3) : limit + 1;
+
+  let collectionId: string | undefined;
+  if (input.collection) {
+    const collections = await listCollections(ctx, { zones: AGENT_ZONES });
+    const match = collections.find(
+      (collection) => collection.id === input.collection || collection.name === input.collection,
+    );
+    if (!match) return { items: [] };
+    collectionId = match.id;
+  }
+
+  let raw: ItemSummary[];
+  if (workspace.mode === "live") {
+    raw = await listLiveItems(
+      workspace.db,
+      workspace.selection.vaultId,
+      fetchLimit,
+      AGENT_ZONES,
+      collectionId,
+      {
+        kind: input.kind,
+        updatedSince: input.updatedSince,
+        cursor,
+      },
+    );
+  } else {
+    raw = demoStore()
+      .items.filter((item) => item.status === "active" && AGENT_ZONES.includes(item.zone))
+      .filter((item) => !input.kind || item.kind === input.kind)
+      .filter((item) => input.updatedSince === undefined || item.updatedAt >= input.updatedSince)
+      .filter((item) => matchesCollection(item, input.collection))
+      .filter((item) => !tags?.length || tags.every((tag) => item.tags.includes(tag)))
+      .filter(
+        (item) =>
+          !cursor ||
+          item.updatedAt < cursor.updatedAt ||
+          (item.updatedAt === cursor.updatedAt && item.id < cursor.id),
+      )
+      .sort((left, right) => right.updatedAt - left.updatedAt || right.id.localeCompare(left.id))
+      .slice(0, fetchLimit)
+      .map(demoSummary);
+  }
+
+  const filtered = tags?.length
+    ? raw.filter((item) => tags.every((tag) => item.tags.includes(tag)))
+    : raw;
+  const items = filtered.slice(0, limit);
+  const hasMore = raw.length > limit;
+  const cursorSource =
+    items[items.length - 1] ?? (filtered.length === 0 ? raw[raw.length - 1] : undefined);
+  return {
+    items,
+    ...(hasMore && cursorSource
+      ? { nextCursor: encodeCursor({ updatedAt: cursorSource.updatedAt, id: cursorSource.id }) }
+      : {}),
+  };
+}
+
+export async function listAgentRevisions(
+  ctx: RequestContext,
+  input: AgentRevisionInput,
+): Promise<{
+  itemId: string;
+  revisions: Array<{
+    revisionId: string;
+    createdAt: number;
+    changeType: string;
+    summary: string;
+    author: string;
+    contentHash: string;
+  }>;
+}> {
+  await requireViewer(ctx);
+  const workspace = await getWorkspace(ctx);
+  const limit = clamp(input.limit, 20, 1, 50);
+
+  if (workspace.mode === "live") {
+    const [visible] = await workspace.db.all<{ id: string }>(
+      sql`SELECT id FROM items
+           WHERE vault_id = ${workspace.selection.vaultId} AND id = ${input.itemId}
+             AND status != 'deleted' AND zone != 'workspace'
+           LIMIT 1`,
+    );
+    if (!visible) throw new ApiError(404, "item_not_found", "Item not found.");
+
+    const rows = await workspace.db.all<{
+      id: string;
+      created_at: number;
+      change_type: string;
+      change_summary: string;
+      author_id: string;
+      content_hash: string;
+    }>(
+      sql`SELECT id, created_at, change_type, change_summary, author_id, content_hash
+            FROM revisions
+           WHERE vault_id = ${workspace.selection.vaultId} AND item_id = ${input.itemId}
+           ORDER BY created_at DESC
+           LIMIT ${limit}`,
+    );
+    return {
+      itemId: input.itemId,
+      revisions: rows.map((row) => ({
+        revisionId: row.id,
+        createdAt: Number(row.created_at),
+        changeType: row.change_type,
+        summary: row.change_summary,
+        author: row.author_id,
+        contentHash: row.content_hash,
+      })),
+    };
+  }
+
+  const item = await loadItem(workspace, input.itemId);
+  if (!item) throw new ApiError(404, "item_not_found", "Item not found.");
+  return {
+    itemId: item.id,
+    revisions: item.revisions.slice(0, limit).map((revision) => ({
+      revisionId: revision.id,
+      createdAt: revision.createdAt,
+      changeType: revision.changeType,
+      summary: revision.summary,
+      author: revision.author,
+      contentHash: "",
+    })),
+  };
+}
+
+export async function listAgentCollections(ctx: RequestContext) {
+  await requireViewer(ctx);
+  const collections = await listCollections(ctx, { zones: AGENT_ZONES });
+  return collections.map((collection) => ({
+    id: collection.id,
+    name: collection.name,
+    description: collection.description,
+    itemCount: collection.itemCount,
+  }));
 }
 
 export async function readAgentItem(
@@ -316,6 +507,13 @@ export async function getAgentOverview(
   vaultId: string,
 ): Promise<AgentOverview> {
   const stats = await getStats(ctx, { zones: AGENT_ZONES });
+  const scopes: AgentScope[] = ctx.actor?.type === "agent" ? ctx.actor.scopes : ["vault:read"];
+  const ownerId = ctx.actor?.type === "agent" ? (ctx.actor.ownerId ?? ctx.actor.id) : undefined;
+  const [collections, pendingProposals] = await Promise.all([
+    listCollections(ctx, { zones: AGENT_ZONES }),
+    countPendingProposals(ctx, ownerId),
+  ]);
+
   return {
     vaultId,
     vaultName: "My Vault",
@@ -338,8 +536,16 @@ export async function getAgentOverview(
         contextTokens: MAX_CONTEXT_TOKENS,
         contextBytes: MAX_CONTEXT_BYTES,
       },
-      scopes: ctx.actor?.type === "agent" ? ctx.actor.scopes : ["vault:read"],
+      scopes,
+      writePolicy: agentWritePolicy(scopes),
+      capturePolicy: scopes.includes("capture:create") ? "direct" : agentWritePolicy(scopes),
     },
+    pendingProposals,
+    collections: collections.map((collection) => ({
+      id: collection.id,
+      name: collection.name,
+      itemCount: collection.itemCount,
+    })),
     generatedAt: Date.now(),
   };
 }
@@ -358,6 +564,7 @@ export async function getAgentContext(
         kinds: input.kinds,
         tags: input.tags,
         since: input.since,
+        collection: input.collection,
       }),
   );
 

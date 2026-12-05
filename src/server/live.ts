@@ -3,6 +3,7 @@ import type { CloudflareDataPlane } from "./cloudflare";
 import { createDb, type Db } from "./db/client";
 import { items as itemsTable, processingJobs as processingJobsTable } from "./db/schema";
 import { ensureCollection, normalizeTagNames, resolveTags } from "./db/taxonomy";
+import { ApiError } from "./errors";
 import type {
   InboxJob,
   ItemDetail,
@@ -170,19 +171,32 @@ function excerpt(content: string) {
   return content.replace(/\s+/g, " ").trim().slice(0, 180);
 }
 
+export interface LiveListOptions {
+  zones?: Zone[];
+  collectionId?: string;
+  kind?: string;
+  updatedSince?: number;
+  cursor?: { updatedAt: number; id: string };
+}
+
 export async function listLiveItems(
   db: Db,
   vaultId: string,
   limit = 200,
   zones?: Zone[],
   collectionId?: string,
+  options: LiveListOptions = {},
 ): Promise<ItemSummary[]> {
+  const cursor = options.cursor;
   const rows = await db.all<ItemRow>(
     sql`${sql.raw(ITEM_SELECT)}
         WHERE i.vault_id = ${vaultId} AND i.status = 'active'
-        ${zoneSqlFilter(zones)}
-        ${collectionSqlFilter(vaultId, collectionId)}
-        ORDER BY i.updated_at DESC
+        ${zoneSqlFilter(zones ?? options.zones)}
+        ${collectionSqlFilter(vaultId, collectionId ?? options.collectionId)}
+        ${options.kind ? sql` AND i.kind = ${options.kind}` : sql``}
+        ${options.updatedSince !== undefined ? sql` AND i.updated_at >= ${options.updatedSince}` : sql``}
+        ${cursor ? sql` AND (i.updated_at < ${cursor.updatedAt} OR (i.updated_at = ${cursor.updatedAt} AND i.id < ${cursor.id}))` : sql``}
+        ORDER BY i.updated_at DESC, i.id DESC
         LIMIT ${limit}`,
   );
   return rows.map(summaryFromRow);
@@ -511,11 +525,174 @@ export async function sha256HexBytes(bytes: ArrayBuffer) {
     .join("");
 }
 
+export interface LiveCaptureOptions {
+  sourceType?: string;
+  sourceLabel?: string;
+  changeSummary?: string;
+  action?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface LiveWriteOptions {
+  expectedRevisionId?: string;
+  changeSummary?: string;
+  metadata?: Record<string, unknown>;
+}
+
+interface RevisionCommitInput {
+  revisionId: string;
+  vaultId: string;
+  itemId: string;
+  parentRevisionId: string | null;
+  contentFormat: string;
+  contentText: string | null;
+  contentRef: string | null;
+  contentHash: string;
+  revisionMetadataJson: string;
+  changeType: "update" | "restore";
+  changeSummary: string;
+  authorId: string;
+  now: number;
+  title: string;
+  description: string;
+  searchContent: string;
+  activityAction: string;
+  activityMetadataJson: string;
+  expectedRevisionId?: string;
+}
+
+function revisionCommitStatements(input: RevisionCommitInput) {
+  const guard = input.expectedRevisionId !== undefined;
+  const revisionColumns = `(id, vault_id, item_id, parent_revision_id, content_format, content_text, content_ref, content_hash, metadata_json, change_type, change_summary, author_id, created_at)`;
+  const revisionValues = [
+    input.revisionId,
+    input.vaultId,
+    input.itemId,
+    input.parentRevisionId,
+    input.contentFormat,
+    input.contentText,
+    input.contentRef,
+    input.contentHash,
+    input.revisionMetadataJson,
+    input.changeType,
+    input.changeSummary,
+    input.authorId,
+    input.now,
+  ];
+
+  const revisionStatement = guard
+    ? {
+        sql: `INSERT INTO revisions ${revisionColumns}
+              SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+              WHERE EXISTS (
+                SELECT 1 FROM items
+                 WHERE vault_id = ? AND id = ? AND current_revision_id IS ?
+              )`,
+        params: [...revisionValues, input.vaultId, input.itemId, input.expectedRevisionId],
+      }
+    : {
+        sql: `INSERT INTO revisions ${revisionColumns} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: revisionValues,
+      };
+
+  const itemStatement = guard
+    ? {
+        sql: `UPDATE items
+                 SET current_revision_id = ?, description = ?, updated_by = ?, updated_at = ?
+               WHERE vault_id = ? AND id = ? AND current_revision_id IS ?`,
+        params: [
+          input.revisionId,
+          input.description,
+          input.authorId,
+          input.now,
+          input.vaultId,
+          input.itemId,
+          input.expectedRevisionId,
+        ],
+      }
+    : {
+        sql: `UPDATE items
+                 SET current_revision_id = ?, description = ?, updated_by = ?, updated_at = ?
+               WHERE vault_id = ? AND id = ?`,
+        params: [
+          input.revisionId,
+          input.description,
+          input.authorId,
+          input.now,
+          input.vaultId,
+          input.itemId,
+        ],
+      };
+
+  return [
+    revisionStatement,
+    itemStatement,
+    {
+      sql: `UPDATE search_documents
+               SET title = ?, content = ?, updated_at = ?
+             WHERE item_id = ? AND vault_id = ?
+               AND EXISTS (
+                 SELECT 1 FROM items
+                  WHERE vault_id = ? AND id = ? AND current_revision_id = ?
+               )`,
+      params: [
+        input.title,
+        input.searchContent,
+        input.now,
+        input.itemId,
+        input.vaultId,
+        input.vaultId,
+        input.itemId,
+        input.revisionId,
+      ],
+    },
+    {
+      sql: `INSERT OR IGNORE INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
+            SELECT ?, ?, ?, ?, '', ?
+             WHERE EXISTS (
+               SELECT 1 FROM items
+                WHERE vault_id = ? AND id = ? AND current_revision_id = ?
+             )`,
+      params: [
+        input.itemId,
+        input.vaultId,
+        input.title,
+        input.searchContent,
+        input.now,
+        input.vaultId,
+        input.itemId,
+        input.revisionId,
+      ],
+    },
+    {
+      sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
+            SELECT ?, ?, ?, ?, 'item', ?, ?, ?
+             WHERE EXISTS (
+               SELECT 1 FROM revisions
+                WHERE vault_id = ? AND item_id = ? AND id = ?
+             )`,
+      params: [
+        `act_${crypto.randomUUID().replace(/-/g, "")}`,
+        input.vaultId,
+        input.authorId,
+        input.activityAction,
+        input.itemId,
+        input.activityMetadataJson,
+        input.now,
+        input.vaultId,
+        input.itemId,
+        input.revisionId,
+      ],
+    },
+  ];
+}
+
 export async function captureLiveNote(
   plane: CloudflareDataPlane,
   vaultId: string,
   authorId: string,
-  input: { title: string; content: string; tags?: string[] },
+  input: { title: string; content: string; tags?: string[]; collection?: string | null },
+  options: LiveCaptureOptions = {},
 ): Promise<ItemDetail> {
   const now = Date.now();
   const title = input.title.trim() || "Untitled note";
@@ -528,8 +705,13 @@ export async function captureLiveNote(
   const tags = normalizeTagNames(input.tags);
   const finalTags = tags.length > 0 ? tags : ["capture"];
   const description = excerpt(content);
-  const collection = await ensureCollection(plane, vaultId, "Inbox", authorId);
+  const collectionName = input.collection?.trim() || "Inbox";
+  const collection = await ensureCollection(plane, vaultId, collectionName, authorId);
   const tagRows = await resolveTags(plane, vaultId, finalTags);
+  const sourceType = options.sourceType ?? "manual";
+  const sourceLabel = options.sourceLabel ?? "Quick Capture";
+  const revisionMetadataJson = JSON.stringify(options.metadata ?? {});
+  const activityMetadataJson = JSON.stringify(options.metadata ?? {});
 
   const statements = [
     {
@@ -540,13 +722,14 @@ export async function captureLiveNote(
     {
       sql: `INSERT INTO sources
               (id, vault_id, source_type, origin_uri, domain, captured_at, captured_by, metadata_json, content_hash, parent_source_id, created_at)
-            VALUES (?, ?, 'manual', NULL, NULL, ?, ?, ?, ?, NULL, ?)`,
+            VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, ?)`,
       params: [
         sourceId,
         vaultId,
+        sourceType,
         now,
         authorId,
-        JSON.stringify({ label: "Quick Capture" }),
+        JSON.stringify({ label: sourceLabel }),
         contentHash,
         now,
       ],
@@ -560,8 +743,18 @@ export async function captureLiveNote(
     {
       sql: `INSERT INTO revisions
               (id, vault_id, item_id, parent_revision_id, content_format, content_text, content_ref, content_hash, metadata_json, change_type, change_summary, author_id, created_at)
-            VALUES (?, ?, ?, NULL, 'text/markdown', ?, NULL, ?, '{}', 'create', 'Quick capture', ?, ?)`,
-      params: [revisionId, vaultId, id, content, contentHash, authorId, now],
+            VALUES (?, ?, ?, NULL, 'text/markdown', ?, NULL, ?, ?, 'create', ?, ?, ?)`,
+      params: [
+        revisionId,
+        vaultId,
+        id,
+        content,
+        contentHash,
+        revisionMetadataJson,
+        options.changeSummary ?? "Quick capture",
+        authorId,
+        now,
+      ],
     },
     {
       sql: `UPDATE items SET current_revision_id = ?, updated_at = ? WHERE vault_id = ? AND id = ?`,
@@ -584,8 +777,16 @@ export async function captureLiveNote(
     },
     {
       sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
-            VALUES (?, ?, ?, 'item.capture', 'item', ?, '{}', ?)`,
-      params: [activityId, vaultId, authorId, id, now],
+            VALUES (?, ?, ?, ?, 'item', ?, ?, ?)`,
+      params: [
+        activityId,
+        vaultId,
+        authorId,
+        options.action ?? "item.capture",
+        id,
+        activityMetadataJson,
+        now,
+      ],
     },
     ...tagRows.map((tag) => ({
       sql: `INSERT OR IGNORE INTO item_tags (vault_id, item_id, tag_id) VALUES (?, ?, ?)`,
@@ -622,6 +823,7 @@ export async function updateLiveItem(
   itemId: string,
   authorId: string,
   content: string,
+  options: LiveWriteOptions = {},
 ): Promise<ItemDetail> {
   const [current] = await plane.query<{
     current_revision_id: string | null;
@@ -633,54 +835,55 @@ export async function updateLiveItem(
       LIMIT 1`,
     [vaultId, itemId],
   );
-  if (!current) throw new Error("Item not found.");
+  if (!current) throw new ApiError(404, "item_not_found", "Item not found.");
+  if (
+    options.expectedRevisionId !== undefined &&
+    current.current_revision_id !== options.expectedRevisionId
+  ) {
+    throw new ApiError(409, "revision_conflict", "The item changed since this revision.", {
+      currentRevisionId: current.current_revision_id,
+    });
+  }
 
   const now = Date.now();
   const revisionId = `rev_${crypto.randomUUID().replace(/-/g, "")}`;
-  const activityId = `act_${crypto.randomUUID().replace(/-/g, "")}`;
   const contentHash = await sha256Hex(content);
   const description = excerpt(content);
 
-  await plane.batch([
-    {
-      sql: `INSERT INTO revisions
-              (id, vault_id, item_id, parent_revision_id, content_format, content_text, content_ref, content_hash, metadata_json, change_type, change_summary, author_id, created_at)
-            VALUES (?, ?, ?, ?, 'text/markdown', ?, NULL, ?, '{}', 'update', 'Edited in Looma', ?, ?)`,
-      params: [
-        revisionId,
-        vaultId,
-        itemId,
-        current.current_revision_id,
-        content,
-        contentHash,
-        authorId,
-        now,
-      ],
-    },
-    {
-      sql: `UPDATE items
-               SET current_revision_id = ?, description = ?, updated_by = ?, updated_at = ?
-             WHERE vault_id = ? AND id = ?`,
-      params: [revisionId, description, authorId, now, vaultId, itemId],
-    },
-    {
-      sql: `INSERT INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
-            VALUES (?, ?, ?, ?, '', ?)
-            ON CONFLICT(item_id) DO UPDATE SET
-              title = excluded.title,
-              content = excluded.content,
-              updated_at = excluded.updated_at`,
-      params: [itemId, vaultId, current.title, content, now],
-    },
-    {
-      sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
-            VALUES (?, ?, ?, 'item.update', 'item', ?, '{}', ?)`,
-      params: [activityId, vaultId, authorId, itemId, now],
-    },
-  ]);
+  await plane.batch(
+    revisionCommitStatements({
+      revisionId,
+      vaultId,
+      itemId,
+      parentRevisionId: current.current_revision_id,
+      contentFormat: "text/markdown",
+      contentText: content,
+      contentRef: null,
+      contentHash,
+      revisionMetadataJson: JSON.stringify(options.metadata ?? {}),
+      changeType: "update",
+      changeSummary: options.changeSummary ?? "Edited in Looma",
+      authorId,
+      now,
+      title: current.title,
+      description,
+      searchContent: content,
+      activityAction: "item.update",
+      activityMetadataJson: JSON.stringify(options.metadata ?? {}),
+      expectedRevisionId: options.expectedRevisionId,
+    }),
+  );
 
   const item = await getLiveItem(createDb(plane), plane, vaultId, itemId);
   if (!item) throw new Error("Item was updated but could not be read back from D1.");
+  if (options.expectedRevisionId !== undefined) {
+    const currentRevisionId = item.currentRevisionId ?? item.revisions[0]?.id;
+    if (currentRevisionId !== revisionId) {
+      throw new ApiError(409, "revision_conflict", "The item changed since this revision.", {
+        currentRevisionId,
+      });
+    }
+  }
   return item;
 }
 
@@ -690,6 +893,7 @@ export async function restoreLiveRevision(
   itemId: string,
   revisionId: string,
   authorId: string,
+  options: LiveWriteOptions = {},
 ): Promise<ItemDetail> {
   const [source] = await plane.query<{
     content_format: string;
@@ -703,7 +907,7 @@ export async function restoreLiveRevision(
       LIMIT 1`,
     [vaultId, itemId, revisionId],
   );
-  if (!source) throw new Error("Revision not found.");
+  if (!source) throw new ApiError(404, "revision_not_found", "Revision not found.");
 
   const [current] = await plane.query<{
     current_revision_id: string | null;
@@ -716,57 +920,59 @@ export async function restoreLiveRevision(
       LIMIT 1`,
     [vaultId, itemId],
   );
-  if (!current) throw new Error("Item not found.");
+  if (!current) throw new ApiError(404, "item_not_found", "Item not found.");
+  if (
+    options.expectedRevisionId !== undefined &&
+    current.current_revision_id !== options.expectedRevisionId
+  ) {
+    throw new ApiError(409, "revision_conflict", "The item changed since this revision.", {
+      currentRevisionId: current.current_revision_id,
+    });
+  }
 
   const now = Date.now();
   const nextRevisionId = `rev_${crypto.randomUUID().replace(/-/g, "")}`;
-  const activityId = `act_${crypto.randomUUID().replace(/-/g, "")}`;
   const searchContent = source.content_text ?? current.title;
   const description = source.content_text ? excerpt(source.content_text) : current.description;
+  const metadata = {
+    restoredFrom: revisionId,
+    ...options.metadata,
+  };
 
-  await plane.batch([
-    {
-      sql: `INSERT INTO revisions
-              (id, vault_id, item_id, parent_revision_id, content_format, content_text, content_ref, content_hash, metadata_json, change_type, change_summary, author_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'restore', ?, ?, ?)`,
-      params: [
-        nextRevisionId,
-        vaultId,
-        itemId,
-        current.current_revision_id,
-        source.content_format,
-        source.content_text,
-        source.content_ref,
-        source.content_hash,
-        JSON.stringify({ restoredFrom: revisionId }),
-        `Restored ${revisionId.slice(0, 12)}`,
-        authorId,
-        now,
-      ],
-    },
-    {
-      sql: `UPDATE items
-               SET current_revision_id = ?, description = ?, updated_by = ?, updated_at = ?
-             WHERE vault_id = ? AND id = ?`,
-      params: [nextRevisionId, description, authorId, now, vaultId, itemId],
-    },
-    {
-      sql: `INSERT INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
-            VALUES (?, ?, ?, ?, '', ?)
-            ON CONFLICT(item_id) DO UPDATE SET
-              content = excluded.content,
-              updated_at = excluded.updated_at`,
-      params: [itemId, vaultId, current.title, searchContent, now],
-    },
-    {
-      sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
-            VALUES (?, ?, ?, 'item.restore', 'item', ?, ?, ?)`,
-      params: [activityId, vaultId, authorId, itemId, JSON.stringify({ revisionId }), now],
-    },
-  ]);
+  await plane.batch(
+    revisionCommitStatements({
+      revisionId: nextRevisionId,
+      vaultId,
+      itemId,
+      parentRevisionId: current.current_revision_id,
+      contentFormat: source.content_format,
+      contentText: source.content_text,
+      contentRef: source.content_ref,
+      contentHash: source.content_hash,
+      revisionMetadataJson: JSON.stringify(metadata),
+      changeType: "restore",
+      changeSummary: options.changeSummary ?? `Restored ${revisionId.slice(0, 12)}`,
+      authorId,
+      now,
+      title: current.title,
+      description: description ?? "",
+      searchContent,
+      activityAction: "item.restore",
+      activityMetadataJson: JSON.stringify({ revisionId, ...options.metadata }),
+      expectedRevisionId: options.expectedRevisionId,
+    }),
+  );
 
   const item = await getLiveItem(createDb(plane), plane, vaultId, itemId);
   if (!item) throw new Error("Item was restored but could not be read back from D1.");
+  if (options.expectedRevisionId !== undefined) {
+    const currentRevisionId = item.currentRevisionId ?? item.revisions[0]?.id;
+    if (currentRevisionId !== nextRevisionId) {
+      throw new ApiError(409, "revision_conflict", "The item changed since this revision.", {
+        currentRevisionId,
+      });
+    }
+  }
   return item;
 }
 
@@ -776,12 +982,24 @@ export async function updateLiveMetadata(
   itemId: string,
   authorId: string,
   input: { title: string; tags: string[]; collection: string | null },
+  options: LiveWriteOptions = {},
 ): Promise<ItemDetail> {
-  const [current] = await plane.query<{ title: string }>(
-    `SELECT title FROM items WHERE vault_id = ? AND id = ? AND status != 'deleted' LIMIT 1`,
+  const [current] = await plane.query<{
+    title: string;
+    current_revision_id: string | null;
+  }>(
+    `SELECT title, current_revision_id FROM items WHERE vault_id = ? AND id = ? AND status != 'deleted' LIMIT 1`,
     [vaultId, itemId],
   );
-  if (!current) throw new Error("Item not found.");
+  if (!current) throw new ApiError(404, "item_not_found", "Item not found.");
+  if (
+    options.expectedRevisionId !== undefined &&
+    current.current_revision_id !== options.expectedRevisionId
+  ) {
+    throw new ApiError(409, "revision_conflict", "The item changed since this revision.", {
+      currentRevisionId: current.current_revision_id,
+    });
+  }
 
   const now = Date.now();
   const title = input.title.trim() || current.title;
@@ -791,51 +1009,112 @@ export async function updateLiveMetadata(
   const collection = collectionName
     ? await ensureCollection(plane, vaultId, collectionName, authorId)
     : null;
-
+  const guard = options.expectedRevisionId !== undefined;
+  const guardSql = guard
+    ? ` AND EXISTS (SELECT 1 FROM items WHERE vault_id = ? AND id = ? AND updated_at = ?)`
+    : ``;
+  const guardParams = guard ? [vaultId, itemId, now] : [];
   const activityId = `act_${crypto.randomUUID().replace(/-/g, "")}`;
+
   await plane.batch([
     {
-      sql: `UPDATE items SET title = ?, updated_by = ?, updated_at = ? WHERE vault_id = ? AND id = ?`,
-      params: [title, authorId, now, vaultId, itemId],
+      sql: guard
+        ? `UPDATE items SET title = ?, updated_by = ?, updated_at = ?
+             WHERE vault_id = ? AND id = ? AND current_revision_id IS ?`
+        : `UPDATE items SET title = ?, updated_by = ?, updated_at = ?
+             WHERE vault_id = ? AND id = ?`,
+      params: guard
+        ? [title, authorId, now, vaultId, itemId, options.expectedRevisionId]
+        : [title, authorId, now, vaultId, itemId],
     },
     {
-      sql: `DELETE FROM item_tags WHERE vault_id = ? AND item_id = ?`,
-      params: [vaultId, itemId],
+      sql: `DELETE FROM item_tags WHERE vault_id = ? AND item_id = ?${guardSql}`,
+      params: [vaultId, itemId, ...guardParams],
     },
     ...tagRows.map((tag) => ({
-      sql: `INSERT INTO item_tags (vault_id, item_id, tag_id) VALUES (?, ?, ?)`,
-      params: [vaultId, itemId, tag.id],
+      sql: guard
+        ? `INSERT INTO item_tags (vault_id, item_id, tag_id)
+             SELECT ?, ?, ? WHERE EXISTS (
+               SELECT 1 FROM items WHERE vault_id = ? AND id = ? AND updated_at = ?
+             )`
+        : `INSERT INTO item_tags (vault_id, item_id, tag_id) VALUES (?, ?, ?)`,
+      params: guard ? [vaultId, itemId, tag.id, vaultId, itemId, now] : [vaultId, itemId, tag.id],
     })),
     {
-      sql: `DELETE FROM collection_items WHERE vault_id = ? AND item_id = ?`,
-      params: [vaultId, itemId],
+      sql: `DELETE FROM collection_items WHERE vault_id = ? AND item_id = ?${guardSql}`,
+      params: [vaultId, itemId, ...guardParams],
     },
     ...(collection
       ? [
           {
-            sql: `INSERT INTO collection_items (vault_id, collection_id, item_id, added_at)
-                  VALUES (?, ?, ?, ?)`,
-            params: [vaultId, collection.id, itemId, now],
+            sql: guard
+              ? `INSERT INTO collection_items (vault_id, collection_id, item_id, added_at)
+                   SELECT ?, ?, ?, ? WHERE EXISTS (
+                     SELECT 1 FROM items WHERE vault_id = ? AND id = ? AND updated_at = ?
+                   )`
+              : `INSERT INTO collection_items (vault_id, collection_id, item_id, added_at)
+                   VALUES (?, ?, ?, ?)`,
+            params: guard
+              ? [vaultId, collection.id, itemId, now, vaultId, itemId, now]
+              : [vaultId, collection.id, itemId, now],
           },
         ]
       : []),
     {
-      sql: `INSERT INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
-            VALUES (?, ?, ?, '', ?, ?)
-            ON CONFLICT(item_id) DO UPDATE SET
-              title = excluded.title,
-              tags = excluded.tags,
-              updated_at = excluded.updated_at`,
-      params: [itemId, vaultId, title, tags.join(" "), now],
+      sql: guard
+        ? `UPDATE search_documents SET title = ?, tags = ?, updated_at = ?
+             WHERE item_id = ? AND vault_id = ?
+               AND EXISTS (
+                 SELECT 1 FROM items WHERE vault_id = ? AND id = ? AND updated_at = ?
+               )`
+        : `UPDATE search_documents SET title = ?, tags = ?, updated_at = ?
+             WHERE item_id = ? AND vault_id = ?`,
+      params: guard
+        ? [title, tags.join(" "), now, itemId, vaultId, vaultId, itemId, now]
+        : [title, tags.join(" "), now, itemId, vaultId],
     },
     {
-      sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
-            VALUES (?, ?, ?, 'item.metadata', 'item', ?, '{}', ?)`,
-      params: [activityId, vaultId, authorId, itemId, now],
+      sql: guard
+        ? `INSERT OR IGNORE INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
+             SELECT ?, ?, ?, '', ?, ? WHERE EXISTS (
+               SELECT 1 FROM items WHERE vault_id = ? AND id = ? AND updated_at = ?
+             )`
+        : `INSERT OR IGNORE INTO search_documents (item_id, vault_id, title, content, tags, updated_at)
+             VALUES (?, ?, ?, '', ?, ?)`,
+      params: guard
+        ? [itemId, vaultId, title, tags.join(" "), now, vaultId, itemId, now]
+        : [itemId, vaultId, title, tags.join(" "), now],
+    },
+    {
+      sql: guard
+        ? `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
+             SELECT ?, ?, ?, 'item.metadata', 'item', ?, ?, ? WHERE EXISTS (
+               SELECT 1 FROM items WHERE vault_id = ? AND id = ? AND updated_at = ?
+             )`
+        : `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
+             VALUES (?, ?, ?, 'item.metadata', 'item', ?, ?, ?)`,
+      params: guard
+        ? [
+            activityId,
+            vaultId,
+            authorId,
+            itemId,
+            JSON.stringify(options.metadata ?? {}),
+            now,
+            vaultId,
+            itemId,
+            now,
+          ]
+        : [activityId, vaultId, authorId, itemId, JSON.stringify(options.metadata ?? {}), now],
     },
   ]);
 
   const item = await getLiveItem(createDb(plane), plane, vaultId, itemId);
   if (!item) throw new Error("Item was updated but could not be read back from D1.");
+  if (guard && item.updatedAt !== now) {
+    throw new ApiError(409, "revision_conflict", "The item changed since this revision.", {
+      currentRevisionId: item.currentRevisionId,
+    });
+  }
   return item;
 }

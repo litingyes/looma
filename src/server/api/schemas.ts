@@ -6,6 +6,10 @@ import type {
   ItemDetail,
   ItemRelation,
   ItemSummary,
+  ProposalApproval,
+  ProposalDetail,
+  ProposalPreview,
+  ProposalSummary,
   RevisionSummary,
   SourceRef,
   VaultStats,
@@ -267,6 +271,103 @@ export const updateContentInputSchema = z.object({
 
 export const uploadResponseSchema = z.object({
   itemId: z.string(),
+});
+
+export const proposalToolSchema = z.enum([
+  "capture_note",
+  "update_content",
+  "update_item",
+  "restore_revision",
+]);
+
+export const proposalStatusSchema = z.enum([
+  "proposed",
+  "applied",
+  "rejected",
+  "conflict",
+  "expired",
+]);
+
+export const proposalSummarySchema = z
+  .object({
+    id: z.string(),
+    tool: proposalToolSchema,
+    status: proposalStatusSchema,
+    targetItemId: z.string().optional(),
+    targetTitle: z.string(),
+    actorName: z.string(),
+    createdAt: z.number().int(),
+    expiresAt: z.number().int(),
+  })
+  .openapi("ProposalSummary") satisfies z.ZodType<ProposalSummary>;
+
+export const proposalPreviewFieldSchema = z.object({
+  name: z.enum(["title", "tags", "collection"]),
+  before: z.string(),
+  after: z.string(),
+});
+
+export const proposalPreviewSchema = z
+  .object({
+    before: z.string().optional(),
+    after: z.string().optional(),
+    fields: z.array(proposalPreviewFieldSchema).optional(),
+    currentRevisionId: z.string().optional(),
+    stale: z.boolean(),
+    truncated: z.boolean(),
+  })
+  .openapi("ProposalPreview") satisfies z.ZodType<ProposalPreview>;
+
+export const proposalDetailSchema = z
+  .object({
+    id: z.string(),
+    tool: proposalToolSchema,
+    status: proposalStatusSchema,
+    targetItemId: z.string().optional(),
+    targetTitle: z.string(),
+    actorName: z.string(),
+    createdAt: z.number().int(),
+    expiresAt: z.number().int(),
+    baseRevisionId: z.string().optional(),
+    resultItemId: z.string().optional(),
+    resultRevisionId: z.string().optional(),
+    decidedAt: z.number().int().optional(),
+    decisionNote: z.string().optional(),
+    changeSummary: z.string().optional(),
+    preview: proposalPreviewSchema,
+  })
+  .openapi("ProposalDetail") satisfies z.ZodType<ProposalDetail>;
+
+export const proposalApprovalSchema = z
+  .object({
+    proposal: proposalDetailSchema,
+    itemId: z.string(),
+    revisionId: z.string().optional(),
+  })
+  .openapi("ProposalApproval") satisfies z.ZodType<ProposalApproval>;
+
+export const proposalIdParamsSchema = z.object({
+  proposalId: z.string().openapi({
+    param: { name: "proposalId", in: "path" },
+    example: "prop_01",
+  }),
+});
+
+export const listProposalsQuerySchema = z.object({
+  status: proposalStatusSchema
+    .optional()
+    .openapi({ param: { name: "status", in: "query" }, example: "proposed" }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .optional()
+    .openapi({ param: { name: "limit", in: "query" }, example: 20 }),
+});
+
+export const rejectProposalInputSchema = z.object({
+  note: z.string().max(500).optional(),
 });
 
 export const healthResponseSchema = z.object({

@@ -23,6 +23,7 @@ import { getAgentTokenStore } from "./store";
 import {
   AGENT_ALLOWED_SCOPES,
   AGENT_SCOPE_READ,
+  agentOwnerId,
   toAgentTokenRecord,
   type AgentIdentity,
   type CreateAgentTokenInput,
@@ -190,6 +191,7 @@ export async function authenticateAgent(
   });
 
   const cookieSink: string[] = [];
+  const ownerId = agentOwnerId(record);
   const context: RequestContext = {
     headers: new Headers({ cookie: buildAgentCookieHeader(jar, selection) }),
     appendSetCookie(cookie) {
@@ -200,13 +202,15 @@ export async function authenticateAgent(
       name: record.name,
       type: "agent",
       scopes: record.scopes,
+      tokenId: record.id,
+      ownerId,
     },
   };
 
   const viewer = await getViewer(context);
   if (!viewer || viewer.id !== record.userId) return null;
 
-  return { record, viewer, context, cookieSink };
+  return { record, viewer, context, cookieSink, ownerId };
 }
 
 export async function persistAgentCookies(identity: AgentIdentity) {

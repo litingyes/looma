@@ -3,11 +3,22 @@ import type { AgentSelection } from "../agent/types";
 
 /** Scopes the MCP authorization server understands. */
 export const MCP_SCOPE_READ = "vault:read" as const;
+export const MCP_SCOPE_PROPOSE = "vault:propose" as const;
+export const MCP_SCOPE_WRITE = "vault:write" as const;
 export const MCP_SCOPE_OFFLINE = "offline_access" as const;
 
-export type MCPScope = typeof MCP_SCOPE_READ | typeof MCP_SCOPE_OFFLINE;
+export type MCPScope =
+  | typeof MCP_SCOPE_READ
+  | typeof MCP_SCOPE_PROPOSE
+  | typeof MCP_SCOPE_WRITE
+  | typeof MCP_SCOPE_OFFLINE;
 
-export const MCP_SUPPORTED_SCOPES: MCPScope[] = [MCP_SCOPE_READ, MCP_SCOPE_OFFLINE];
+export const MCP_SUPPORTED_SCOPES: MCPScope[] = [
+  MCP_SCOPE_READ,
+  MCP_SCOPE_PROPOSE,
+  MCP_SCOPE_WRITE,
+  MCP_SCOPE_OFFLINE,
+];
 
 export const OAUTH_ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 export const OAUTH_REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -125,5 +136,5 @@ export interface OAuthAuthorizeError {
   redirectUrl?: string;
 }
 
-/** Agent token scopes are strictly the read scope; offline_access is AS-only. */
+/** Agent token scopes exclude offline_access, which is authorization-server-only. */
 export type MCPAgentScopes = AgentScope[];

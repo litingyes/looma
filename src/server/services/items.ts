@@ -4,6 +4,7 @@ import type {
   ItemDetail,
   ItemRelation,
   ItemSummary,
+  SourceRef,
   VaultStats,
   Zone,
 } from "@/lib/types";
@@ -210,19 +211,48 @@ export async function getItemRelations(
   return demoItemRelations(id, direction);
 }
 
+export interface CaptureNoteOptions {
+  sourceType?: SourceRef["type"];
+  sourceLabel?: string;
+  changeSummary?: string;
+  action?: string;
+  metadata?: Record<string, unknown>;
+}
+
+export interface RevisionWriteOptions {
+  expectedRevisionId?: string;
+  changeSummary?: string;
+  metadata?: Record<string, unknown>;
+}
+
+function demoCurrentRevisionId(item: ItemDetail) {
+  return item.revisions[0]?.id;
+}
+
+function assertDemoRevision(item: ItemDetail, expectedRevisionId?: string) {
+  if (expectedRevisionId === undefined) return;
+  const current = demoCurrentRevisionId(item);
+  if (current !== expectedRevisionId) {
+    throw new ApiError(409, "revision_conflict", "The item changed since this revision.", {
+      currentRevisionId: current,
+    });
+  }
+}
+
 export async function captureNote(
   ctx: RequestContext,
-  input: { title: string; content: string; tags?: string[] },
+  input: { title: string; content: string; tags?: string[]; collection?: string | null },
+  options: CaptureNoteOptions = {},
 ): Promise<ItemDetail> {
   const viewer = await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return captureLiveNote(workspace.plane, workspace.selection.vaultId, viewer.id, input);
+    return captureLiveNote(workspace.plane, workspace.selection.vaultId, viewer.id, input, options);
   }
 
   const id = `itm_${Date.now().toString(36)}`;
   const createdAt = Date.now();
-  const collection = ensureDemoCollection("Inbox");
+  const collection = ensureDemoCollection(input.collection?.trim() || "Inbox");
   const item: ItemDetail = {
     id,
     title: input.title.trim() || "Untitled note",
@@ -230,7 +260,10 @@ export async function captureNote(
     zone: "library",
     status: "active",
     processingState: "ready",
-    source: { type: "manual", label: "Quick Capture" },
+    source: {
+      type: options.sourceType ?? "manual",
+      label: options.sourceLabel ?? "Quick Capture",
+    },
     collection: collection.name,
     collectionId: collection.id,
     tags: input.tags?.length ? input.tags : ["capture"],
@@ -243,7 +276,7 @@ export async function captureNote(
         id: `${id}_rev_1`,
         createdAt,
         changeType: "create",
-        summary: "Quick capture",
+        summary: options.changeSummary ?? "Quick capture",
         author: viewer.name,
         format: "text/markdown",
       },
@@ -259,6 +292,7 @@ export async function restoreRevision(
   ctx: RequestContext,
   id: string,
   revisionId: string,
+  options: RevisionWriteOptions = {},
 ): Promise<ItemDetail> {
   const viewer = await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
@@ -271,6 +305,7 @@ export async function restoreRevision(
     id,
     revisionId,
     viewer.id,
+    options,
   );
 }
 
@@ -278,16 +313,25 @@ export async function updateItemMetadata(
   ctx: RequestContext,
   id: string,
   input: { title: string; tags: string[]; collection: string | null },
+  options: RevisionWriteOptions = {},
 ): Promise<ItemDetail> {
   const viewer = await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return updateLiveMetadata(workspace.plane, workspace.selection.vaultId, id, viewer.id, input);
+    return updateLiveMetadata(
+      workspace.plane,
+      workspace.selection.vaultId,
+      id,
+      viewer.id,
+      input,
+      options,
+    );
   }
 
   const store = demoStore();
   const existing = store.items.find((item) => item.id === id);
   if (!existing) throw new ApiError(404, "item_not_found", "Item not found.");
+  assertDemoRevision(existing, options.expectedRevisionId);
 
   const collectionName = input.collection?.trim() || null;
   const collection = collectionName ? ensureDemoCollection(collectionName) : null;
@@ -307,16 +351,25 @@ export async function updateItemContent(
   ctx: RequestContext,
   id: string,
   content: string,
+  options: RevisionWriteOptions = {},
 ): Promise<ItemDetail> {
   const viewer = await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return updateLiveItem(workspace.plane, workspace.selection.vaultId, id, viewer.id, content);
+    return updateLiveItem(
+      workspace.plane,
+      workspace.selection.vaultId,
+      id,
+      viewer.id,
+      content,
+      options,
+    );
   }
 
   const store = demoStore();
   const existing = store.items.find((item) => item.id === id);
   if (!existing) throw new ApiError(404, "item_not_found", "Item not found.");
+  assertDemoRevision(existing, options.expectedRevisionId);
 
   const now = Date.now();
   const updated: ItemDetail = {
@@ -329,7 +382,7 @@ export async function updateItemContent(
         id: `${id}_rev_${now}`,
         createdAt: now,
         changeType: "update",
-        summary: "Edited in Looma",
+        summary: options.changeSummary ?? "Edited in Looma",
         author: viewer.name,
         format: "text/markdown",
       },

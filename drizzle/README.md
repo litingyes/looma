@@ -1,8 +1,9 @@
 # Drizzle artifacts
 
 `src/server/db/schema.ts` is the typed schema used by the application.
-`migrations/0001_data.sql` remains the deployed D1 baseline and keeps the FTS5
-virtual table and triggers that Drizzle cannot express.
+`migrations/0001_data.sql` and `0002_proposals.sql` are the deployed D1
+migrations; the baseline keeps the FTS5 virtual table and triggers that Drizzle
+cannot express.
 
 `drizzle/` is a schema-diff workspace:
 

@@ -45,6 +45,8 @@ test("agent token can be created, listed, authenticated and revoked", async () =
   assert.ok(identity);
   assert.equal(identity.record.id, created.record.id);
   assert.equal(identity.context.actor?.id, `agent:${created.record.id}`);
+  assert.equal(identity.ownerId, `token:${created.record.id}`);
+  assert.equal(identity.context.actor?.ownerId, `token:${created.record.id}`);
 
   await revokeAgentToken(ctx, created.record.id);
   assert.equal(await authenticateAgent(`Bearer ${created.token}`), null);
@@ -58,6 +60,32 @@ test("tokens with capture scope also keep vault:read", async () => {
     expiresInDays: 30,
   });
   assert.deepEqual(created.record.scopes, ["vault:read", "capture:create"]);
+});
+
+test("write scopes are accepted and preserved", async () => {
+  const created = await createAgentToken(ctx, {
+    name: "Writer",
+    scopes: ["vault:read", "vault:propose", "vault:write", "export:create"],
+    expiresInDays: 30,
+  });
+  assert.deepEqual(created.record.scopes, [
+    "vault:read",
+    "vault:propose",
+    "vault:write",
+    "export:create",
+  ]);
+});
+
+test("unknown scopes are rejected", async () => {
+  await assert.rejects(
+    () =>
+      createAgentToken(ctx, {
+        name: "Bad scope",
+        scopes: ["vault:read", "vault:admin" as never],
+        expiresInDays: 7,
+      }),
+    (error: unknown) => error instanceof ApiError && error.code === "invalid_scope",
+  );
 });
 
 test("read scope is required", async () => {

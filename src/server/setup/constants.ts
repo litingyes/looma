@@ -4,8 +4,8 @@ export const SETUP_DATABASE_NAME = "looma-db";
 export const SETUP_BUCKET_NAME = "looma-blobs";
 export const SETUP_VAULT_ID = "vault_default";
 
-// Must stay in sync with migrations/0001_data.sql. tests/setup-schema.test.ts
-// reads the migration file and fails if a table here has no DDL.
+// Must stay in sync with migrations/*.sql. tests/setup-schema.test.ts reads
+// every migration file and fails if a table here has no DDL.
 export const REQUIRED_TABLES = [
   "vaults",
   "items",
@@ -18,6 +18,7 @@ export const REQUIRED_TABLES = [
   "tags",
   "item_tags",
   "activities",
+  "proposals",
   "processing_jobs",
   "search_documents",
   "search_fts",

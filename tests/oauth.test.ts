@@ -4,6 +4,7 @@ import type { RequestContext } from "../src/server/context.ts";
 import { resetDemoStore } from "../src/server/demo/store.ts";
 import { resetAgentTokenStore } from "../src/server/agent/store.ts";
 import { createAgentTokenRecord, resolveAgentSession } from "../src/server/agent/record.ts";
+import { authenticateAgent } from "../src/server/agent/service.ts";
 import { apiApp } from "../src/server/api/app.ts";
 import { oauthApp } from "../src/server/oauth/app.ts";
 import { createOAuthClient } from "../src/server/oauth/clients.ts";
@@ -53,13 +54,19 @@ async function registerClient() {
   });
 }
 
-async function createCode(clientId: string) {
+async function createCode(
+  clientId: string,
+  scopes: Array<"vault:read" | "vault:propose" | "vault:write" | "offline_access"> = [
+    "vault:read",
+    "offline_access",
+  ],
+) {
   const session = await resolveAgentSession(ctx);
   return createAuthorizationCode({
     clientId,
     redirectUri,
     codeChallenge: challenge,
-    scopes: ["vault:read", "offline_access"],
+    scopes,
     resource: mcpResource(),
     userId: "demo_user",
     selection: session.selection,
@@ -99,7 +106,7 @@ test("MCP protected resource metadata points at this server", async () => {
   };
   assert.equal(body.resource, "http://localhost:3000/mcp");
   assert.deepEqual(body.authorization_servers, ["http://localhost:3000"]);
-  assert.deepEqual(body.scopes_supported, ["vault:read"]);
+  assert.deepEqual(body.scopes_supported, ["vault:read", "vault:propose", "vault:write"]);
   assert.deepEqual(body.bearer_methods_supported, ["header"]);
 });
 
@@ -111,7 +118,12 @@ test("authorization server metadata advertises DCR, PKCE and offline_access", as
   assert.equal(body.registration_endpoint, "http://localhost:3000/oauth/register");
   assert.deepEqual(body.code_challenge_methods_supported, ["S256"]);
   assert.deepEqual(body.token_endpoint_auth_methods_supported, ["none"]);
-  assert.deepEqual(body.scopes_supported, ["vault:read", "offline_access"]);
+  assert.deepEqual(body.scopes_supported, [
+    "vault:read",
+    "vault:propose",
+    "vault:write",
+    "offline_access",
+  ]);
   assert.equal(body.authorization_response_iss_parameter_supported, true);
 });
 
@@ -208,6 +220,79 @@ test("wrong PKCE verifier is rejected", async () => {
       resource: mcpResource(),
     }),
     /PKCE/,
+  );
+});
+
+test("OAuth access tokens carry write scopes and proposals survive refresh", async () => {
+  const client = await registerClient();
+  const { code } = await createCode(client.clientId, [
+    "vault:read",
+    "vault:propose",
+    "offline_access",
+  ]);
+  const first = await exchangeAuthorizationCode({
+    clientId: client.clientId,
+    code,
+    codeVerifier: verifier,
+    redirectUri,
+    resource: mcpResource(),
+  });
+
+  const identity = await authenticateAgent(`Bearer ${first.access_token}`);
+  assert.ok(identity);
+  assert.deepEqual(identity.record.scopes, ["vault:read", "vault:propose"]);
+  assert.match(identity.ownerId, /^grant:/);
+
+  const proposed = await apiApp.request("/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${first.access_token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "update_content",
+        arguments: { itemId: "itm_01", content: "OAuth proposed change." },
+      },
+    }),
+  });
+  const proposedBody = (await proposed.json()) as {
+    result?: { structuredContent?: { proposalId?: string; status?: string } };
+  };
+  assert.equal(proposedBody.result?.structuredContent?.status, "proposed");
+  const proposalId = proposedBody.result?.structuredContent?.proposalId;
+  assert.ok(proposalId);
+
+  const second = await refreshOAuthToken({
+    clientId: client.clientId,
+    refreshToken: first.refresh_token!,
+    resource: mcpResource(),
+  });
+
+  const listed = await apiApp.request("/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${second.access_token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "list_proposals", arguments: {} },
+    }),
+  });
+  const listedBody = (await listed.json()) as {
+    result?: { structuredContent?: { proposals?: Array<{ id: string }> } };
+  };
+  assert.deepEqual(
+    listedBody.result?.structuredContent?.proposals?.map((proposal) => proposal.id),
+    [proposalId],
   );
 });
 

@@ -59,7 +59,7 @@ in order:
 
 1. the OAuth token and account access;
 2. the D1 database `looma-db` (or the one pinned by `D1_DATABASE_ID`);
-3. the Looma schema from `migrations/0001_data.sql`;
+3. the Looma schema from the bundled migrations (`0001` + `0002`);
 4. the R2 bucket `looma-blobs` (or `R2_BUCKET_NAME`);
 5. the default `vault_default` row.
 

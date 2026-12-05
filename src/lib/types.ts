@@ -50,7 +50,12 @@ export interface ItemDetail extends ItemSummary {
   relations: Array<{ id: string; title: string; kind: ItemKind; relation: string }>;
 }
 
-export type AgentScope = "vault:read" | "capture:create" | "export:create";
+export type AgentScope =
+  | "vault:read"
+  | "capture:create"
+  | "vault:propose"
+  | "vault:write"
+  | "export:create";
 
 export interface AgentTokenRecord {
   id: string;
@@ -70,7 +75,55 @@ export interface AgentAccessSummary {
   error?: string;
 }
 
-export type OAuthGrantScope = "vault:read" | "offline_access";
+export type OAuthGrantScope = "vault:read" | "vault:propose" | "vault:write" | "offline_access";
+
+export type ProposalTool = "capture_note" | "update_content" | "update_item" | "restore_revision";
+
+export type ProposalStatus = "proposed" | "applied" | "rejected" | "conflict" | "expired";
+
+export type WritePolicy = "direct" | "review" | "none";
+
+export interface ProposalSummary {
+  id: string;
+  tool: ProposalTool;
+  status: ProposalStatus;
+  targetItemId?: string;
+  targetTitle: string;
+  actorName: string;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface ProposalPreviewField {
+  name: "title" | "tags" | "collection";
+  before: string;
+  after: string;
+}
+
+export interface ProposalPreview {
+  before?: string;
+  after?: string;
+  fields?: ProposalPreviewField[];
+  currentRevisionId?: string;
+  stale: boolean;
+  truncated: boolean;
+}
+
+export interface ProposalDetail extends ProposalSummary {
+  baseRevisionId?: string;
+  resultItemId?: string;
+  resultRevisionId?: string;
+  decidedAt?: number;
+  decisionNote?: string;
+  changeSummary?: string;
+  preview: ProposalPreview;
+}
+
+export interface ProposalApproval {
+  proposal: ProposalDetail;
+  itemId: string;
+  revisionId?: string;
+}
 
 export interface OAuthGrantSummary {
   id: string;

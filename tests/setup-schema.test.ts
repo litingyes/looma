@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   REQUIRED_TABLES,
@@ -10,16 +10,22 @@ import {
 } from "../src/server/setup/constants.ts";
 
 const root = resolve(import.meta.dirname, "..");
-const migration = readFileSync(resolve(root, "migrations/0001_data.sql"), "utf8");
+const migrationsDir = resolve(root, "migrations");
+const migrationFiles = readdirSync(migrationsDir)
+  .filter((file) => file.endsWith(".sql"))
+  .sort();
+const migration = migrationFiles
+  .map((file) => readFileSync(resolve(migrationsDir, file), "utf8"))
+  .join("\n");
 
-test("every required setup table exists in the baseline migration", () => {
+test("every required setup table exists in the deployed migrations", () => {
   for (const table of REQUIRED_TABLES) {
     const ddl = new RegExp(`CREATE (VIRTUAL )?TABLE IF NOT EXISTS ${table}\\b`, "i");
-    assert.match(migration, ddl, `${table} is missing from migrations/0001_data.sql`);
+    assert.match(migration, ddl, `${table} is missing from migrations/*.sql`);
   }
 });
 
-test("the baseline migration is safe to replay", () => {
+test("every deployed migration is safe to replay", () => {
   assert.equal(
     (migration.match(/CREATE (?:VIRTUAL )?TABLE (?!IF NOT EXISTS)/gi) ?? []).length,
     0,

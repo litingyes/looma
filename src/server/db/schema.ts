@@ -252,6 +252,49 @@ export const collectionItems = sqliteTable(
   ],
 );
 
+export const proposals = sqliteTable(
+  "proposals",
+  {
+    id: text("id").primaryKey(),
+    vaultId: text("vault_id").notNull(),
+    ownerId: text("owner_id").notNull(),
+    tokenId: text("token_id").notNull(),
+    actorName: text("actor_name").notNull(),
+    tool: text("tool", {
+      enum: ["capture_note", "update_content", "update_item", "restore_revision"],
+    }).notNull(),
+    targetItemId: text("target_item_id"),
+    payloadJson: text("payload_json").notNull(),
+    baseRevisionId: text("base_revision_id"),
+    status: text("status", {
+      enum: ["proposed", "applied", "rejected", "conflict", "expired"],
+    })
+      .notNull()
+      .default("proposed"),
+    resultItemId: text("result_item_id"),
+    resultRevisionId: text("result_revision_id"),
+    decidedBy: text("decided_by"),
+    decidedAt: integer("decided_at"),
+    decisionNote: text("decision_note"),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+  },
+  (table) => [
+    unique("proposals_vault_id_unique").on(table.vaultId, table.id),
+    index("idx_proposals_status").on(table.vaultId, table.status, table.createdAt),
+    index("idx_proposals_owner").on(table.vaultId, table.ownerId, table.createdAt),
+    index("idx_proposals_item").on(table.vaultId, table.targetItemId, table.createdAt),
+    foreignKey({
+      columns: [table.vaultId],
+      foreignColumns: [vaults.id],
+    }),
+    foreignKey({
+      columns: [table.vaultId, table.targetItemId],
+      foreignColumns: [items.vaultId, items.id],
+    }),
+  ],
+);
+
 export const tags = sqliteTable(
   "tags",
   {
@@ -392,6 +435,7 @@ export const schema = {
   tags,
   itemTags,
   activities,
+  proposals,
   processingJobs,
   searchDocuments,
 };

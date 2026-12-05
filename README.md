@@ -68,7 +68,7 @@ src/server.ts (custom server entry)
 ├── /api/openapi.json      OpenAPI 3.1
 ├── /oauth/*               MCP OAuth 2.1 (metadata, DCR, token, revoke)
 ├── /.well-known/*         OAuth discovery
-├── /mcp                   Read-only Streamable HTTP (Bearer or OAuth)
+├── /mcp                   MCP read + write (Bearer or OAuth)
 └── everything else        TanStack Start SSR
                               │
                               ▼
@@ -99,7 +99,7 @@ in with Cloudflare. The first visit to `/setup/cloudflare` is a readiness gate:
 2. Missing resources appear on a progress card. Nothing is written to the
    account until you check the authorization box and confirm.
 3. After authorization Looma creates the fixed resources, applies the baseline
-   schema from `migrations/0001_data.sql`, and initializes the default vault.
+   schema from the bundled migrations (`0001` + `0002`), and initializes the default vault.
 4. The workspace opens only when every blocking step is ready.
 
 Resolved IDs live in the encrypted `looma_cf` cookie; the OAuth token never
@@ -122,9 +122,13 @@ optional step. See [Cloudflare resources](/docs/cloudflare-resources).
 ## Database
 
 `migrations/0001_data.sql` is the deployed D1 baseline, including FTS5 and immutable
-revision triggers. `src/server/db/schema.ts` is the typed Drizzle schema. `drizzle/`
-is a schema-diff workspace; reviewed SQL is copied into the next `migrations/000N`
-file and applied with Wrangler. Do not run `drizzle-kit migrate` against a user D1.
+revision triggers. `migrations/0002_proposals.sql` adds the agent proposal queue.
+`src/server/db/schema.ts` is the typed Drizzle schema. `drizzle/` is a schema-diff
+workspace; reviewed SQL is copied into the next `migrations/000N` file and applied
+with Wrangler. Do not run `drizzle-kit migrate` against a user D1.
+
+Existing workspaces opened before 0002 will see the setup page's schema step ask to
+apply it; the action replays 0001 (idempotent) and creates the proposals table.
 
 See [docs/database.md](/docs/database).
 
@@ -139,9 +143,9 @@ pnpm api:generate
 
 `/api/openapi.json` serves the same document at runtime. Browsers use the Better
 Auth session cookie; agents use a `looma_agent_...` Bearer token created in
-Settings. Agent tokens can be granted `capture:create` and `export:create` on top
-of mandatory `vault:read`; collection mutations stay cookie-only. The read-only
-MCP endpoint lives at `/mcp`. See `docs/mcp.md`.
+Settings. Agent tokens can be granted `capture:create`, `vault:propose`,
+`vault:write` and `export:create` on top of mandatory `vault:read`; collection
+mutations stay cookie-only. The MCP endpoint lives at `/mcp`. See `docs/mcp.md`.
 
 ## Cloudflare OAuth client
 
@@ -194,9 +198,9 @@ SSR; Vite builds it into the Worker. `pnpm deploy` runs `pnpm build` first, so a
 - Typed `/api/v1` contract and Orval generated client
 - Real collections: sidebar counts, Library filter, create/rename/delete, item membership
 - Item Markdown export and a 25MB vault ZIP with manifest, JSONL data, blobs and checksums
-- Bearer agent tokens with `vault:read` / optional `capture:create` / `export:create`
-- Read-only `/mcp` server with five tools and citations
-- MCP OAuth 2.1: DCR, PKCE S256, `offline_access` refresh, revocation and consent
+- Bearer agent tokens with `vault:read` / `capture:create` / `vault:propose` / `vault:write` / `export:create`
+- MCP read + write: 14 tools, resources, proposals and a review queue
+- MCP OAuth 2.1: DCR, PKCE S256, `offline_access` refresh, write scopes, revocation and consent
 - Drizzle schema, official Cloudflare SDK and D1 adapter
 - Public docs site with build-time static prerendering
 - English-first UI and docs, with a Simplified Chinese switch and `/zh/docs`

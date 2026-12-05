@@ -86,7 +86,7 @@ test("MCP rejects revoked tokens", async () => {
   assert.equal(response.status, 401);
 });
 
-test("MCP initializes and lists exactly five read-only tools", async () => {
+test("MCP initializes and lists the read and write tools", async () => {
   const response = await mcp({
     jsonrpc: "2.0",
     id: 1,
@@ -110,22 +110,105 @@ test("MCP initializes and lists exactly five read-only tools", async () => {
     result: {
       tools: Array<{
         name: string;
-        annotations?: { readOnlyHint?: boolean; openWorldHint?: boolean };
+        annotations?: {
+          readOnlyHint?: boolean;
+          destructiveHint?: boolean;
+          openWorldHint?: boolean;
+        };
       }>;
     };
   };
   const names = payload.result.tools.map((tool) => tool.name).sort();
   assert.deepEqual(names, [
+    "capture_note",
     "get_context",
+    "get_proposal",
     "get_relations",
+    "list_collections",
+    "list_items",
+    "list_proposals",
+    "list_revisions",
+    "read_item",
+    "restore_revision",
+    "search_items",
+    "update_content",
+    "update_item",
+    "vault_overview",
+  ]);
+
+  const readTools = new Set([
+    "get_context",
+    "get_proposal",
+    "get_relations",
+    "list_collections",
+    "list_items",
+    "list_proposals",
+    "list_revisions",
     "read_item",
     "search_items",
     "vault_overview",
   ]);
   for (const tool of payload.result.tools) {
-    assert.equal(tool.annotations?.readOnlyHint, true);
     assert.equal(tool.annotations?.openWorldHint, false);
+    if (readTools.has(tool.name)) {
+      assert.equal(tool.annotations?.readOnlyHint, true);
+    } else {
+      assert.equal(tool.annotations?.readOnlyHint, false);
+      assert.equal(tool.annotations?.destructiveHint, false);
+    }
   }
+});
+
+test("MCP advertises write instructions and resources", async () => {
+  const response = await mcp({
+    jsonrpc: "2.0",
+    id: 3,
+    method: "initialize",
+    params: {
+      protocolVersion,
+      capabilities: {},
+      clientInfo: { name: "looma-test", version: "1.0.0" },
+    },
+  });
+  const init = (await response.json()) as {
+    result: { instructions?: string; serverInfo: { version: string } };
+  };
+  assert.match(init.result.instructions ?? "", /proposal/i);
+  assert.equal(init.result.serverInfo.version, "0.2.0");
+
+  const resources = await mcp({ jsonrpc: "2.0", id: 4, method: "resources/list", params: {} });
+  const resourceBody = (await resources.json()) as {
+    result: { resources: Array<{ uri: string }> };
+  };
+  assert.ok(
+    resourceBody.result.resources.some((resource) => resource.uri === "looma://vault/overview"),
+  );
+
+  const templates = await mcp({
+    jsonrpc: "2.0",
+    id: 5,
+    method: "resources/templates/list",
+    params: {},
+  });
+  const templateBody = (await templates.json()) as {
+    result: { resourceTemplates: Array<{ uriTemplate: string }> };
+  };
+  assert.ok(
+    templateBody.result.resourceTemplates.some((template) =>
+      template.uriTemplate.includes("items/{itemId}"),
+    ),
+  );
+
+  const read = await mcp({
+    jsonrpc: "2.0",
+    id: 6,
+    method: "resources/read",
+    params: { uri: "looma://vault/items/itm_01" },
+  });
+  const readBody = (await read.json()) as {
+    result: { contents: Array<{ text: string }> };
+  };
+  assert.match(readBody.result.contents[0]?.text ?? "", /itm_01/);
 });
 
 test("MCP excludes workspace items and truncates long content", async () => {

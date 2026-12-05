@@ -26,21 +26,24 @@ Authorization: Bearer <looma_agent_token>
   no fallback to the cookie.
 - Invalid, expired, or revoked tokens return `401`; insufficient scope returns
   `403`.
-- Tick **Allow capture** for `capture:create`; tick **Allow export** for
-  `export:create`. Every token still carries `vault:read`.
+- **Write access** selects `vault:propose` (reviewable edits), `vault:write`
+  (direct edits), or neither. **Allow capture** adds `capture:create` and
+  **Allow export** adds `export:create`. Every token still carries `vault:read`.
 - Token management lives only in the Settings UI and is not exposed over REST.
 
 ## Scopes
 
-| Request | Cookie | `vault:read` | `capture:create` | `export:create` |
-|---|---|---|---|---|
-| `GET /api/v1/health` | public | public | public | public |
-| `GET /api/v1/items`, `/items/{itemId}`, `/items/{itemId}/blob`, `/items/{itemId}/relations` | yes | yes | yes | yes |
-| `GET /api/v1/search`, `/context`, `/inbox`, `/stats`, `/collections` | yes | yes | yes | yes |
-| `POST /api/v1/items`, `/api/v1/uploads` | yes | no | yes | no |
-| `PATCH/PUT /api/v1/items/**`; revision restore | yes | no | no | no |
-| `POST/PATCH/DELETE /api/v1/collections/**` | yes | no | no | no |
-| `GET /api/v1/export`, `GET /api/v1/items/{itemId}/export` | yes | no | no | yes |
+| Request | Cookie | `vault:read` | `capture:create` | `vault:propose` | `vault:write` | `export:create` |
+|---|---|---|---|---|---|---|
+| `GET /api/v1/health` | public | public | public | public | public | public |
+| `GET /api/v1/items`, `/items/{itemId}`, `/items/{itemId}/blob`, `/items/{itemId}/relations` | yes | yes | yes | yes | yes | yes |
+| `GET /api/v1/search`, `/context`, `/inbox`, `/stats`, `/collections` | yes | yes | yes | yes | yes | yes |
+| `GET /api/v1/proposals`, `/proposals/{proposalId}` | yes | own | own | own | own | own |
+| `POST /api/v1/items`, `/api/v1/uploads` | yes | no | yes | no | yes | no |
+| `PATCH/PUT /api/v1/items/**`; revision restore | yes | no | no | no | yes | no |
+| `POST /api/v1/proposals/{proposalId}/approve`, `/reject` | yes | no | no | no | no | no |
+| `POST/PATCH/DELETE /api/v1/collections/**` | yes | no | no | no | no | no |
+| `GET /api/v1/export`, `GET /api/v1/items/{itemId}/export` | yes | no | no | no | no | yes |
 
 A `401` carries `WWW-Authenticate: Bearer realm="looma"`; a `403` for
 insufficient scope carries `Bearer error="insufficient_scope", scope="..."`.
@@ -66,6 +69,10 @@ of the `/api/v1` contract and do not appear in `openapi.json`; see
 | POST | `/api/v1/collections` | Create a collection |
 | PATCH | `/api/v1/collections/{collectionId}` | Rename or describe a collection |
 | DELETE | `/api/v1/collections/{collectionId}` | Delete a collection; items stay |
+| GET | `/api/v1/proposals?status=&limit=` | Agent proposals; Agents see only their own |
+| GET | `/api/v1/proposals/{proposalId}` | Proposal detail with a before/after preview |
+| POST | `/api/v1/proposals/{proposalId}/approve` | Apply a proposal (cookie only) |
+| POST | `/api/v1/proposals/{proposalId}/reject` | Reject a proposal (cookie only) |
 | POST | `/api/v1/items` | Create a markdown note |
 | PATCH | `/api/v1/items/{itemId}` | Update title / tags / collection |
 | PUT | `/api/v1/items/{itemId}/content` | Append a revision |
@@ -86,6 +93,22 @@ filters the list.
 `PATCH /api/v1/items/{itemId}` still accepts the collection **name**; the server
 resolves it and creates the collection when needed. Collection create, update,
 and delete are cookie-only; Agents can read collections with `vault:read`.
+
+## Writes and proposals
+
+Direct writes use `vault:write`: `PATCH /items/{itemId}`,
+`PUT /items/{itemId}/content`, and revision restore. `capture:create` and
+`vault:write` both allow `POST /items` and `/uploads`.
+
+`vault:propose` is an MCP-first scope. A propose token can call the MCP write
+tools to create a proposal, but the REST write routes return `403`. Proposals are
+reviewed in the Inbox or through the four `/api/v1/proposals` routes above;
+approving a proposal appends a revision as the signed-in user and records the
+Agent token in the revision metadata. Proposals expire after 7 days, and a stale
+base revision returns `409 proposal_conflict`.
+
+`vault:write` includes capture. `vault:propose` does not mutate items directly.
+Deletion, archiving and collection mutations stay cookie-only.
 
 ## Export
 

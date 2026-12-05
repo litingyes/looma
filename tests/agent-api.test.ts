@@ -14,6 +14,8 @@ const ctx: RequestContext = {
 let readToken = "";
 let captureToken = "";
 let exportToken = "";
+let writeToken = "";
+let proposeToken = "";
 let readTokenId = "";
 let captureTokenId = "";
 
@@ -45,6 +47,20 @@ beforeEach(async () => {
     expiresInDays: 7,
   });
   exportToken = exporter.token;
+
+  const writer = await createAgentToken(ctx, {
+    name: "Write agent",
+    scopes: ["vault:read", "vault:write"],
+    expiresInDays: 7,
+  });
+  writeToken = writer.token;
+
+  const proposer = await createAgentToken(ctx, {
+    name: "Propose agent",
+    scopes: ["vault:read", "vault:propose"],
+    expiresInDays: 7,
+  });
+  proposeToken = proposer.token;
 
   const { getAgentTokenStore } = await import("../src/server/agent/store.ts");
   const store = await getAgentTokenStore();
@@ -155,7 +171,29 @@ test("agent writes outside capture are rejected", async () => {
   });
   assert.equal(response.status, 403);
   const body = (await response.json()) as { error: { code: string } };
-  assert.equal(body.error.code, "agent_write_not_supported");
+  assert.equal(body.error.code, "insufficient_scope");
+});
+
+test("vault:write tokens can edit over REST", async () => {
+  const response = await apiApp.request("/api/v1/items/itm_01/content", {
+    method: "PUT",
+    headers: { ...bearer(writeToken), "content-type": "application/json" },
+    body: JSON.stringify({ content: "REST direct write." }),
+  });
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { content: string };
+  assert.equal(body.content, "REST direct write.");
+});
+
+test("vault:propose tokens cannot edit over REST", async () => {
+  const response = await apiApp.request("/api/v1/items/itm_01/content", {
+    method: "PUT",
+    headers: { ...bearer(proposeToken), "content-type": "application/json" },
+    body: JSON.stringify({ content: "Should be a proposal." }),
+  });
+  assert.equal(response.status, 403);
+  const body = (await response.json()) as { error: { code: string } };
+  assert.equal(body.error.code, "insufficient_scope");
 });
 
 test("invalid and revoked tokens are rejected", async () => {

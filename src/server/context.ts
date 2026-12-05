@@ -6,6 +6,8 @@ export interface RequestActor {
   name: string;
   type: "user" | "agent";
   scopes: AgentScope[];
+  tokenId?: string;
+  ownerId?: string;
 }
 
 export interface RequestContext {

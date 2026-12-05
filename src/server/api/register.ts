@@ -22,6 +22,7 @@ import {
 } from "../services/collections";
 import { getBlob } from "../services/blobs";
 import { uploadFile } from "../services/uploads";
+import { approveProposal, getProposal, listProposals, rejectProposal } from "../services/proposals";
 import {
   exportVault,
   formatItemMarkdown,
@@ -30,6 +31,7 @@ import {
 } from "../export/service";
 import { apiRequestContext } from "./context";
 import {
+  approveProposalRoute,
   captureNoteRoute,
   createCollectionRoute,
   deleteCollectionRoute,
@@ -40,11 +42,14 @@ import {
   getInboxRoute,
   getItemRelationsRoute,
   getItemRoute,
+  getProposalRoute,
   getStatsRoute,
   healthRoute,
+  listProposalsRoute,
   listCollectionsRoute,
   listItemsRoute,
   restoreRevisionRoute,
+  rejectProposalRoute,
   searchItemsRoute,
   updateCollectionRoute,
   updateContentRoute,
@@ -162,6 +167,38 @@ export function registerApiRoutes(app: OpenAPIHono<ApiEnv>) {
   app.openapi(getStatsRoute, async (c) =>
     c.json(await getStats(apiRequestContext(c), agentZones(c)), 200),
   );
+
+  app.openapi(listProposalsRoute, async (c) => {
+    const { status, limit } = c.req.valid("query");
+    const agent = c.get("agent");
+    const proposals = await listProposals(apiRequestContext(c), {
+      status,
+      limit,
+      ownerId: agent?.ownerId,
+    });
+    return c.json(proposals, 200);
+  });
+
+  app.openapi(getProposalRoute, async (c) => {
+    const { proposalId } = c.req.valid("param");
+    const agent = c.get("agent");
+    const proposal = await getProposal(apiRequestContext(c), proposalId, agent?.ownerId);
+    if (!proposal) throw new ApiError(404, "proposal_not_found", "Proposal not found.");
+    return c.json(proposal, 200);
+  });
+
+  app.openapi(approveProposalRoute, async (c) => {
+    const { proposalId } = c.req.valid("param");
+    const approval = await approveProposal(apiRequestContext(c), proposalId);
+    return c.json(approval, 200);
+  });
+
+  app.openapi(rejectProposalRoute, async (c) => {
+    const { proposalId } = c.req.valid("param");
+    const input = c.req.valid("json");
+    const proposal = await rejectProposal(apiRequestContext(c), proposalId, input?.note);
+    return c.json(proposal, 200);
+  });
 
   app.openapi(captureNoteRoute, async (c) => {
     const input = c.req.valid("json");

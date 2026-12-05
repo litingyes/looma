@@ -1,5 +1,6 @@
 import { demoInbox, demoItems } from "@/lib/demo-data";
 import type { InboxJob, ItemDetail } from "@/lib/types";
+import type { StoredProposal } from "../proposals/types";
 
 export interface DemoCollection {
   id: string;
@@ -13,6 +14,7 @@ interface DemoStore {
   items: ItemDetail[];
   inbox: InboxJob[];
   collections: DemoCollection[];
+  proposals: StoredProposal[];
 }
 
 function seed(): DemoStore {
@@ -42,6 +44,7 @@ function seed(): DemoStore {
     items: structuredClone(items),
     inbox: structuredClone(demoInbox),
     collections: structuredClone(collections),
+    proposals: [],
   };
 }
 
@@ -56,6 +59,7 @@ export function resetDemoStore() {
   state.items = next.items;
   state.inbox = next.inbox;
   state.collections = next.collections;
+  state.proposals = next.proposals;
 }
 
 export function findDemoCollection(name: string): DemoCollection | undefined {

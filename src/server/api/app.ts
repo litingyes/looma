@@ -1,6 +1,8 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { AgentScope, Viewer } from "@/lib/types";
 import { authenticateAgent, persistAgentCookies } from "../agent/service";
+import { checkAgentRateLimit } from "../agent/rate-limit";
+import { ApiError } from "../errors";
 import { apiErrorBody } from "../http";
 import { getViewer } from "../session";
 import { createLoomaMcpServer } from "../mcp/server";
@@ -53,7 +55,21 @@ function requiredAgentScope(method: string, path: string): AgentScope | null {
   if (method === "POST" && (path === "/api/v1/items" || path === "/api/v1/uploads")) {
     return "capture:create";
   }
+  if (
+    (method === "PATCH" || method === "PUT") &&
+    /^\/api\/v1\/items\/[^/]+(\/content)?$/.test(path)
+  ) {
+    return "vault:write";
+  }
+  if (method === "POST" && /^\/api\/v1\/items\/[^/]+\/revisions\/[^/]+\/restore$/.test(path)) {
+    return "vault:write";
+  }
   return null;
+}
+
+function satisfiesScope(scopes: AgentScope[], required: AgentScope) {
+  if (scopes.includes(required)) return true;
+  return required === "capture:create" && scopes.includes("vault:write");
 }
 
 export const apiApp = new OpenAPIHono<ApiEnv>({
@@ -128,7 +144,8 @@ apiApp.use("/api/v1/*", async (c, next) => {
         {
           error: {
             code: "agent_write_not_supported",
-            message: "Agent tokens are read-only for this route.",
+            message:
+              "This route is cookie-only, or needs vault:write for direct edits. Use MCP to propose a reviewable change.",
           },
         },
         403,
@@ -136,13 +153,19 @@ apiApp.use("/api/v1/*", async (c, next) => {
       );
     }
 
-    if (!agent.record.scopes.includes(scope)) {
+    if (!satisfiesScope(agent.record.scopes, scope)) {
       return c.json(
         {
           error: {
             code: "insufficient_scope",
-            message: `Agent token is missing the ${scope} scope.`,
-            details: { required: scope },
+            message: `Agent token needs the ${scope} scope.`,
+            details: {
+              required: scope,
+              hint:
+                scope === "vault:write"
+                  ? "Create a token with vault:write, or use MCP update_content/update_item to propose a reviewable change."
+                  : undefined,
+            },
           },
         },
         403,
@@ -230,6 +253,28 @@ apiApp.post("/mcp", async (c) => {
     );
   }
 
+  try {
+    await checkAgentRateLimit(identity.ownerId, "mcp:read", 120, 60);
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 429) {
+      console.error("MCP rate limit check failed", error);
+    } else {
+      const headers = new Headers({ "retry-after": "60" });
+      applyMcpCors(headers);
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32000, message: error.message },
+        }),
+        {
+          status: 429,
+          headers: { ...Object.fromEntries(headers), "content-type": "application/json" },
+        },
+      );
+    }
+  }
+
   const server = createLoomaMcpServer(identity);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
@@ -246,6 +291,7 @@ apiApp.post("/mcp", async (c) => {
       JSON.stringify({
         event: "mcp.request",
         tokenId: identity.record.id,
+        ownerId: identity.ownerId,
         oauthClientId: identity.record.oauth?.clientId,
         vaultId: identity.record.selection.vaultId,
         status: response.status,

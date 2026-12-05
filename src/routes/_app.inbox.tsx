@@ -1,17 +1,32 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import {
   AlertTriangle,
   ArrowUpRight,
+  Check,
   CheckCircle2,
   Clock3,
+  Eye,
+  GitPullRequest,
   Inbox as InboxIcon,
   Loader2,
   RotateCw,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getInbox, getStats } from "@/server/functions";
+import {
+  approveProposal,
+  getInbox,
+  getProposal,
+  getStats,
+  listProposals,
+  rejectProposal,
+} from "@/server/functions";
 import { useI18n } from "@/lib/i18n/react";
 import type { MessageKey } from "@/lib/i18n/messages/en";
+import type { ProposalDetail, ProposalSummary } from "@/lib/types";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { KindBadge } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,8 +34,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const Route = createFileRoute("/_app/inbox")({
   loader: async () => {
-    const [inbox, stats] = await Promise.all([getInbox(), getStats()]);
-    return { inbox, stats };
+    const [inbox, stats, proposals] = await Promise.all([
+      getInbox(),
+      getStats(),
+      listProposals({ data: { status: "proposed" } }),
+    ]);
+    return { inbox, stats, proposals };
   },
   component: InboxPage,
 });
@@ -32,10 +51,68 @@ const statusKeys: Record<string, MessageKey> = {
 };
 
 function InboxPage() {
-  const { inbox, stats } = Route.useLoaderData();
+  const { inbox, stats, proposals } = Route.useLoaderData();
   const { t, relativeTime, formatNumber } = useI18n();
+  const router = useRouter();
+  const fetchProposal = useServerFn(getProposal);
+  const approve = useServerFn(approveProposal);
+  const reject = useServerFn(rejectProposal);
+  const [preview, setPreview] = useState<ProposalDetail | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const failed = inbox.jobs.filter((job) => job.status === "failed");
   const processing = inbox.jobs.filter((job) => job.status !== "failed");
+
+  async function openPreview(proposal: ProposalSummary) {
+    setPreviewOpen(true);
+    setPreview(null);
+    try {
+      const detail = await fetchProposal({ data: { proposalId: proposal.id } });
+      if (!detail) {
+        toast.error(t("inbox.proposalConflict"));
+        setPreviewOpen(false);
+        return;
+      }
+      setPreview(detail);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("inbox.proposalConflict"));
+      setPreviewOpen(false);
+    }
+  }
+
+  async function approveOne(proposalId: string) {
+    setReviewing(proposalId);
+    try {
+      await approve({ data: { proposalId } });
+      toast.success(t("inbox.proposalApproved"));
+      setPreviewOpen(false);
+      setPreview(null);
+      await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("errors.proposalApproveFailed"));
+      await router.invalidate();
+    } finally {
+      setReviewing(null);
+    }
+  }
+
+  async function rejectOne(proposalId: string) {
+    const note = window.prompt(t("inbox.proposalRejectNote"), "");
+    if (note === null) return;
+    setReviewing(proposalId);
+    try {
+      await reject({ data: { proposalId, note: note.trim() || undefined } });
+      toast.success(t("inbox.proposalRejected"));
+      setPreviewOpen(false);
+      setPreview(null);
+      await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("errors.proposalRejectFailed"));
+      await router.invalidate();
+    } finally {
+      setReviewing(null);
+    }
+  }
 
   return (
     <div className="space-y-8">
@@ -74,11 +151,79 @@ function InboxPage() {
         />
         <StatCard
           label={t("inbox.needsAttention")}
-          value={formatNumber(stats.failed)}
+          value={formatNumber(stats.failed + proposals.length)}
           hint={t("inbox.needsAttentionHint")}
-          warn={stats.failed > 0}
+          warn={stats.failed + proposals.length > 0}
         />
       </section>
+
+      {proposals.length > 0 ? (
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-[13px] font-semibold">
+              <GitPullRequest className="size-4 text-muted-foreground" />
+              {t("inbox.proposals")}
+            </h2>
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+              {t("inbox.proposalsCount", { count: proposals.length })}
+            </span>
+          </div>
+          <div className="divide-y divide-border overflow-hidden rounded-md border bg-card">
+            {proposals.map((proposal) => (
+              <div key={proposal.id} className="flex flex-wrap items-center gap-3 p-3.5">
+                <div className="grid size-8 shrink-0 place-items-center rounded-md bg-muted">
+                  <GitPullRequest className="size-3.5 text-foreground" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-[13px] font-medium">{proposal.targetTitle}</span>
+                    <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
+                      {t(`proposal.tool.${proposal.tool}` as MessageKey)}
+                    </Badge>
+                  </div>
+                  <div className="mt-1 text-[11px] text-muted-foreground">
+                    {proposal.actorName} · {relativeTime(proposal.createdAt)}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 gap-1 text-[11px]"
+                    onClick={() => void openPreview(proposal)}
+                  >
+                    <Eye className="size-3" />
+                    {t("inbox.proposalReview")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-7 gap-1 text-[11px]"
+                    disabled={reviewing === proposal.id}
+                    onClick={() => void approveOne(proposal.id)}
+                  >
+                    {reviewing === proposal.id ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <Check className="size-3" />
+                    )}
+                    {t("inbox.proposalApprove")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1 text-[11px] text-muted-foreground hover:text-destructive"
+                    disabled={reviewing === proposal.id}
+                    onClick={() => void rejectOne(proposal.id)}
+                  >
+                    <X className="size-3" />
+                    {t("inbox.proposalReject")}
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.55fr_1fr]">
         <div className="min-w-0 space-y-6">
@@ -200,6 +345,125 @@ function InboxPage() {
             ))}
           </div>
         </section>
+      </div>
+
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>{preview ? preview.targetTitle : t("inbox.proposalPreview")}</DialogTitle>
+          </DialogHeader>
+          {preview ? (
+            <ProposalPreviewBody
+              proposal={preview}
+              reviewing={reviewing === preview.id}
+              onApprove={() => void approveOne(preview.id)}
+              onReject={() => void rejectOne(preview.id)}
+            />
+          ) : (
+            <div className="flex items-center gap-2 py-6 text-[12px] text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              {t("inbox.proposalPreview")}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function ProposalPreviewBody({
+  proposal,
+  reviewing,
+  onApprove,
+  onReject,
+}: {
+  proposal: ProposalDetail;
+  reviewing: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
+          {t(`proposal.tool.${proposal.tool}` as MessageKey)}
+        </Badge>
+        <span>{proposal.actorName}</span>
+        <span>·</span>
+        <span>{t(`proposal.status.${proposal.status}` as MessageKey)}</span>
+      </div>
+
+      {proposal.changeSummary ? (
+        <p className="text-[12px] leading-5 text-muted-foreground">{proposal.changeSummary}</p>
+      ) : null}
+
+      {proposal.preview.stale ? (
+        <div className="flex items-start gap-2 rounded-md border border-amber-500/25 bg-amber-500/[0.04] p-3 text-[11px] leading-5 text-muted-foreground">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+          {t("inbox.proposalStale")}
+        </div>
+      ) : null}
+
+      {proposal.preview.fields?.length ? (
+        <div className="overflow-hidden rounded-md border">
+          {proposal.preview.fields.map((field) => (
+            <div
+              key={field.name}
+              className="grid gap-1 border-b border-border p-2.5 text-[11px] last:border-b-0 sm:grid-cols-[100px_1fr_1fr]"
+            >
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+                {field.name}
+              </span>
+              <span className="min-w-0 break-words text-muted-foreground line-through decoration-destructive/40">
+                {field.before || "—"}
+              </span>
+              <span className="min-w-0 break-words font-medium">{field.after || "—"}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {proposal.preview.before !== undefined || proposal.preview.after !== undefined ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="min-w-0">
+            <div className="mb-1 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+              {t("inbox.proposalBefore")}
+            </div>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 font-mono text-[10px] leading-5">
+              {proposal.preview.before ?? ""}
+            </pre>
+          </div>
+          <div className="min-w-0">
+            <div className="mb-1 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+              {t("inbox.proposalAfter")}
+            </div>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 font-mono text-[10px] leading-5">
+              {proposal.preview.after ?? ""}
+            </pre>
+          </div>
+        </div>
+      ) : null}
+
+      {proposal.preview.truncated ? (
+        <p className="text-[10px] text-muted-foreground">{t("inbox.proposalTruncated")}</p>
+      ) : null}
+
+      <div className="flex justify-end gap-2 pt-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-8 text-[11px] text-muted-foreground hover:text-destructive"
+          disabled={reviewing}
+          onClick={onReject}
+        >
+          <X className="size-3" />
+          {t("inbox.proposalReject")}
+        </Button>
+        <Button size="sm" className="h-8 text-[11px]" disabled={reviewing} onClick={onApprove}>
+          {reviewing ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+          {t("inbox.proposalApprove")}
+        </Button>
       </div>
     </div>
   );

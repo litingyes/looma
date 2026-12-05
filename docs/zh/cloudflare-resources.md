@@ -53,7 +53,7 @@ Cloudflare 登录后，`/setup/cloudflare` 是一个就绪门禁，按顺序检�
 
 1. OAuth token 与账号访问；
 2. D1 数据库 `looma-db`（或 `D1_DATABASE_ID` pin 的数据库）；
-3. `migrations/0001_data.sql` 定义的 Looma schema；
+3. 打包的迁移（`0001` + `0002`）定义的 Looma schema；
 4. R2 存储桶 `looma-blobs`（或 `R2_BUCKET_NAME`）；
 5. 默认 `vault_default` 行。
 

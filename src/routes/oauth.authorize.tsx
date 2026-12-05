@@ -210,13 +210,24 @@ function ConsentCard({
                   <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
                     {scope === "offline_access"
                       ? t("oauth.scope.offlineAccess")
-                      : t("oauth.scope.vaultRead")}
+                      : scope === "vault:propose"
+                        ? t("oauth.scope.vaultPropose")
+                        : scope === "vault:write"
+                          ? t("oauth.scope.vaultWrite")
+                          : t("oauth.scope.vaultRead")}
                   </p>
                 </div>
               </div>
             ))}
           </div>
         </div>
+
+        {view.scopes.includes("vault:write") ? (
+          <div className="flex items-start gap-2 rounded-md border border-destructive/25 bg-destructive/[0.04] p-3 text-[11px] leading-5 text-muted-foreground">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+            <span>{t("oauth.writeWarning")}</span>
+          </div>
+        ) : null}
 
         <div className="flex items-start gap-2 rounded-md border border-amber-500/20 bg-amber-500/[0.04] p-3 text-[11px] leading-5 text-muted-foreground">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />

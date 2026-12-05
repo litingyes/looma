@@ -52,8 +52,8 @@ test("API validates request bodies", async () => {
 test("API returns 401 without a session", async () => {
   const previousDemo = process.env.DEMO_MODE;
   process.env.DEMO_MODE = "0";
-  delete process.env.BETTER_AUTH_SECRET;
-  delete process.env.CLOUDFLARE_OAUTH_CLIENT_SECRET;
+  Reflect.deleteProperty(process.env, "BETTER_AUTH_SECRET");
+  Reflect.deleteProperty(process.env, "CLOUDFLARE_OAUTH_CLIENT_SECRET");
 
   try {
     const response = await apiApp.request("/api/v1/items");
@@ -84,6 +84,11 @@ test("openapi document exposes every operation", async () => {
   assert.ok(document.paths["/api/v1/collections/{collectionId}"]);
   assert.ok(document.paths["/api/v1/export"]);
   assert.ok(document.paths["/api/v1/items/{itemId}/export"]);
+  assert.ok(document.paths["/api/v1/proposals"]);
+  assert.ok(document.paths["/api/v1/proposals/{proposalId}"]);
+  assert.ok(document.paths["/api/v1/proposals/{proposalId}/approve"]);
+  assert.ok(document.paths["/api/v1/proposals/{proposalId}/reject"]);
+  assert.equal(document.paths["/api/v1/proposals"].get?.operationId, "listProposals");
   assert.equal(document.paths["/api/v1/items"].get?.operationId, "listItems");
   assert.equal(document.paths["/api/v1/items"].post?.operationId, "captureNote");
   assert.equal(document.paths["/api/v1/export"].get?.operationId, "exportVault");
