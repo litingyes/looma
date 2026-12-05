@@ -8,7 +8,7 @@ import type {
   Zone,
 } from "@/lib/types";
 import type { RequestContext } from "../context";
-import { demoStore } from "../demo/store";
+import { demoStore, ensureDemoCollection } from "../demo/store";
 import { ApiError } from "../errors";
 import {
   captureLiveNote,
@@ -32,16 +32,27 @@ function inZones(zone: Zone, zones?: Zone[]) {
 export async function listItems(
   ctx: RequestContext,
   limit = 200,
-  options: { zones?: Zone[] } = {},
+  options: { zones?: Zone[]; collectionId?: string } = {},
 ): Promise<ItemSummary[]> {
   await requireViewer(ctx);
   const workspace = await getWorkspace(ctx);
   if (workspace.mode === "live") {
-    return listLiveItems(workspace.db, workspace.selection.vaultId, limit, options.zones);
+    return listLiveItems(
+      workspace.db,
+      workspace.selection.vaultId,
+      limit,
+      options.zones,
+      options.collectionId,
+    );
   }
 
   return demoStore()
-    .items.filter((item) => item.status === "active" && inZones(item.zone, options.zones))
+    .items.filter(
+      (item) =>
+        item.status === "active" &&
+        inZones(item.zone, options.zones) &&
+        (!options.collectionId || item.collectionId === options.collectionId),
+    )
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, limit)
     .map(demoSummary);
@@ -211,6 +222,7 @@ export async function captureNote(
 
   const id = `itm_${Date.now().toString(36)}`;
   const createdAt = Date.now();
+  const collection = ensureDemoCollection("Inbox");
   const item: ItemDetail = {
     id,
     title: input.title.trim() || "Untitled note",
@@ -219,7 +231,8 @@ export async function captureNote(
     status: "active",
     processingState: "ready",
     source: { type: "manual", label: "Quick Capture" },
-    collection: "Inbox",
+    collection: collection.name,
+    collectionId: collection.id,
     tags: input.tags?.length ? input.tags : ["capture"],
     excerpt: input.content.replace(/\s+/g, " ").slice(0, 140),
     content: input.content,
@@ -276,11 +289,14 @@ export async function updateItemMetadata(
   const existing = store.items.find((item) => item.id === id);
   if (!existing) throw new ApiError(404, "item_not_found", "Item not found.");
 
+  const collectionName = input.collection?.trim() || null;
+  const collection = collectionName ? ensureDemoCollection(collectionName) : null;
   const updated: ItemDetail = {
     ...existing,
     title: input.title.trim() || existing.title,
     tags: input.tags,
-    collection: input.collection?.trim() || undefined,
+    collection: collection?.name,
+    collectionId: collection?.id,
     updatedAt: Date.now(),
   };
   store.items = store.items.map((item) => (item.id === id ? updated : item));

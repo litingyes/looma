@@ -1,5 +1,6 @@
 import { z } from "@hono/zod-openapi";
 import type {
+  Collection,
   ContextPackage,
   InboxJob,
   ItemDetail,
@@ -46,6 +47,7 @@ const itemSummaryObject = z.object({
   processingState: processingStateSchema,
   source: sourceRefSchema,
   collection: z.string().optional(),
+  collectionId: z.string().optional(),
   tags: z.array(z.string()),
   excerpt: z.string(),
   createdAt: z.number().int(),
@@ -185,6 +187,38 @@ export const listItemsQuerySchema = z.object({
       param: { name: "limit", in: "query" },
       example: 200,
     }),
+  collectionId: z
+    .string()
+    .optional()
+    .openapi({ param: { name: "collectionId", in: "query" }, example: "col_01" }),
+});
+
+export const collectionSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    itemCount: z.number().int(),
+    createdAt: z.number().int(),
+    updatedAt: z.number().int(),
+  })
+  .openapi("Collection") satisfies z.ZodType<Collection>;
+
+export const createCollectionInputSchema = z.object({
+  name: z.string().min(1).max(80),
+  description: z.string().max(500).nullable().optional(),
+});
+
+export const updateCollectionInputSchema = z.object({
+  name: z.string().min(1).max(80).optional(),
+  description: z.string().max(500).nullable().optional(),
+});
+
+export const collectionIdParamsSchema = z.object({
+  collectionId: z.string().openapi({
+    param: { name: "collectionId", in: "path" },
+    example: "col_01",
+  }),
 });
 
 export const searchQuerySchema = z.object({

@@ -125,7 +125,12 @@ export interface AgentOverview {
 
 export const AGENT_SCOPE_READ: AgentScope = "vault:read";
 export const AGENT_SCOPE_CAPTURE: AgentScope = "capture:create";
-export const AGENT_ALLOWED_SCOPES: AgentScope[] = [AGENT_SCOPE_READ, AGENT_SCOPE_CAPTURE];
+export const AGENT_SCOPE_EXPORT: AgentScope = "export:create";
+export const AGENT_ALLOWED_SCOPES: AgentScope[] = [
+  AGENT_SCOPE_READ,
+  AGENT_SCOPE_CAPTURE,
+  AGENT_SCOPE_EXPORT,
+];
 
 export function toAgentTokenRecord(record: StoredAgentToken): AgentTokenRecord {
   return {

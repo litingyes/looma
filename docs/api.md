@@ -1,6 +1,6 @@
 ---
 title: API
-description: The /api/v1 contract, authentication, and Orval client generation.
+description: The /api/v1 contract, authentication, notes/files, collections, export, and Orval client generation.
 section: develop
 order: 20
 ---
@@ -19,46 +19,84 @@ tokens are never sent to the browser.
 Agents use a Bearer token created in Settings:
 
 ```http
-Authorization: Bearer looma_agent_...
+Authorization: Bearer <looma_agent_token>
 ```
 
 - When a Bearer token is present, only the Bearer token is accepted; there is
   no fallback to the cookie.
 - Invalid, expired, or revoked tokens return `401`; insufficient scope returns
   `403`.
-- A read-only token has only `vault:read`; tick `capture:create` when creating a
-  token that needs to capture.
+- Tick **Allow capture** for `capture:create`; tick **Allow export** for
+  `export:create`. Every token still carries `vault:read`.
 - Token management lives only in the Settings UI and is not exposed over REST.
-
-For more on Agents and MCP, see [MCP and agent access](/docs/mcp).
 
 ## Scopes
 
-| Method / Path | Cookie | `vault:read` | `capture:create` |
-|---|---|---|---|
-| `GET/HEAD /api/v1/**` | yes | yes | yes |
-| `POST /api/v1/items` | yes | no | yes |
-| `POST /api/v1/uploads` | yes | no | yes |
-| `PATCH/PUT /api/v1/items/**`, restore | yes | no | no |
+| Request | Cookie | `vault:read` | `capture:create` | `export:create` |
+|---|---|---|---|---|
+| `GET /api/v1/health` | public | public | public | public |
+| `GET /api/v1/items`, `/items/{itemId}`, `/items/{itemId}/blob`, `/items/{itemId}/relations` | yes | yes | yes | yes |
+| `GET /api/v1/search`, `/context`, `/inbox`, `/stats`, `/collections` | yes | yes | yes | yes |
+| `POST /api/v1/items`, `/api/v1/uploads` | yes | no | yes | no |
+| `PATCH/PUT /api/v1/items/**`; revision restore | yes | no | no | no |
+| `POST/PATCH/DELETE /api/v1/collections/**` | yes | no | no | no |
+| `GET /api/v1/export`, `GET /api/v1/items/{itemId}/export` | yes | no | no | yes |
+
+A `401` carries `WWW-Authenticate: Bearer realm="looma"`; a `403` for
+insufficient scope carries `Bearer error="insufficient_scope", scope="..."`.
 
 ## Endpoints
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/v1/health` | Public health check |
-| GET | `/api/v1/items` | List active items |
+| GET | `/api/v1/items` | List active items; optional `collectionId` |
 | GET | `/api/v1/items/{itemId}` | Item detail + revisions + relations |
 | GET | `/api/v1/items/{itemId}/relations` | Accepted incoming/outgoing relations |
 | GET | `/api/v1/search?q=` | Search titles, body text, and tags |
 | GET | `/api/v1/context?q=&maxTokens=` | Context Package (with citations) |
-| GET | `/api/v1/inbox` | Processing jobs + recent |
+| GET | `/api/v1/inbox` | Processing jobs + recent items |
 | GET | `/api/v1/stats` | Vault counts |
+| GET | `/api/v1/collections` | Collections with active item counts |
+| POST | `/api/v1/collections` | Create a collection |
+| PATCH | `/api/v1/collections/{collectionId}` | Rename or describe a collection |
+| DELETE | `/api/v1/collections/{collectionId}` | Delete a collection; items stay |
 | POST | `/api/v1/items` | Create a markdown note |
 | PATCH | `/api/v1/items/{itemId}` | Update title / tags / collection |
 | PUT | `/api/v1/items/{itemId}/content` | Append a revision |
 | POST | `/api/v1/items/{itemId}/revisions/{revisionId}/restore` | Restore a revision |
 | POST | `/api/v1/uploads` | Upload a file to R2 and create an item |
 | GET | `/api/v1/items/{itemId}/blob` | Download the current binary revision |
+| GET | `/api/v1/items/{itemId}/export` | Export one text item as Markdown |
+| GET | `/api/v1/export` | Export the vault as a ZIP archive |
+
+## Collections
+
+A collection is a view over items. One item belongs to at most one collection
+in this version; deleting a collection removes memberships but never deletes
+items. `GET /api/v1/collections` returns `itemCount` for active items (scoped to
+library/archive for Agent tokens), and `GET /api/v1/items?collectionId=<id>`
+filters the list.
+
+`PATCH /api/v1/items/{itemId}` still accepts the collection **name**; the server
+resolves it and creates the collection when needed. Collection create, update,
+and delete are cookie-only; Agents can read collections with `vault:read`.
+
+## Export
+
+- `GET /api/v1/items/{itemId}/export` returns Markdown with YAML-compatible
+  front matter. Binary items return `409 item_not_text`; download the original
+  with the blob endpoint instead.
+- `GET /api/v1/export` returns a ZIP containing `manifest.json`, `README.md`,
+  `items.jsonl`, `sources.jsonl`, `revisions.jsonl`, `collections.jsonl`,
+  `blobs.jsonl`, `blobs/<blobId>`, and `checksums.sha256`.
+- Exports include `library` and `archive`, exclude `workspace` and deleted
+  items, and are capped at 25MB. Larger vaults return `413 export_too_large`;
+  export individual items instead.
+- Missing R2 objects are skipped and listed in `manifest.json.missingBlobs`.
+- Both export endpoints require `export:create` for Bearer tokens.
+
+## Errors
 
 All errors share one shape:
 
@@ -71,9 +109,6 @@ All errors share one shape:
 }
 ```
 
-A `401` carries `WWW-Authenticate: Bearer realm="looma"`; a `403` for
-insufficient scope carries `Bearer error="insufficient_scope", scope="..."`.
-
 ## Client generation
 
 `src/server/api/routes.ts` and `schemas.ts` are the source of the contract.
@@ -85,6 +120,8 @@ pnpm api:check     # fail on drifted generated output
 ```
 
 Front-end mutations use the generated React Query hooks, such as
-`useCaptureNote`, `useUpdateItemContent`, and `useUploadFile`. SSR loaders keep
-calling server functions; both share the business logic in
-`src/server/services/*`.
+`useCaptureNote`, `useUpdateItemContent`, and `useUploadFile`.
+SSR loaders keep calling server functions; both share the business logic in
+`src/server/services/*`. File downloads use `src/lib/download.ts` directly
+because they need `Content-Disposition` and 413 handling rather than the JSON
+envelope.

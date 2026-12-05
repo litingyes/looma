@@ -2,6 +2,7 @@ import { and, count, eq, inArray, max, sql } from "drizzle-orm";
 import type { CloudflareDataPlane } from "./cloudflare";
 import { createDb, type Db } from "./db/client";
 import { items as itemsTable, processingJobs as processingJobsTable } from "./db/schema";
+import { ensureCollection, normalizeTagNames, resolveTags } from "./db/taxonomy";
 import type {
   InboxJob,
   ItemDetail,
@@ -31,6 +32,7 @@ interface ItemRow {
   source_metadata: string | null;
   tags: string | null;
   collection: string | null;
+  collection_id: string | null;
   excerpt: string | null;
   created_at: number;
   updated_at: number;
@@ -93,6 +95,10 @@ const ITEM_SELECT = `
             JOIN collections c ON c.vault_id = ci.vault_id AND c.id = ci.collection_id
            WHERE ci.vault_id = i.vault_id AND ci.item_id = i.id
            LIMIT 1) AS collection,
+         (SELECT ci.collection_id
+            FROM collection_items ci
+           WHERE ci.vault_id = i.vault_id AND ci.item_id = i.id
+           LIMIT 1) AS collection_id,
          COALESCE(NULLIF(i.description, ''), substr(sd.content, 1, 180), '') AS excerpt
     FROM items i
     LEFT JOIN sources s ON s.vault_id = i.vault_id AND s.id = i.source_id
@@ -109,6 +115,14 @@ function zoneSqlFilter(zones?: Zone[]) {
 
 function workspaceSqlFilter(allowWorkspace?: boolean) {
   return allowWorkspace === false ? sql` AND i.zone != 'workspace'` : sql``;
+}
+
+function collectionSqlFilter(vaultId: string, collectionId?: string) {
+  if (!collectionId) return sql``;
+  return sql` AND i.id IN (
+    SELECT ci.item_id FROM collection_items ci
+     WHERE ci.vault_id = ${vaultId} AND ci.collection_id = ${collectionId}
+  )`;
 }
 
 function safeJson(value: string | null): Record<string, unknown> {
@@ -144,6 +158,7 @@ function summaryFromRow(row: ItemRow): ItemSummary {
     processingState: (row.processing_state || "ready") as ProcessingState,
     source: sourceFromRow(row),
     collection: row.collection ?? undefined,
+    collectionId: row.collection_id ?? undefined,
     tags: row.tags ? row.tags.split("|").filter(Boolean) : [],
     excerpt: row.excerpt || row.description || "",
     createdAt: Number(row.created_at),
@@ -160,11 +175,13 @@ export async function listLiveItems(
   vaultId: string,
   limit = 200,
   zones?: Zone[],
+  collectionId?: string,
 ): Promise<ItemSummary[]> {
   const rows = await db.all<ItemRow>(
     sql`${sql.raw(ITEM_SELECT)}
         WHERE i.vault_id = ${vaultId} AND i.status = 'active'
         ${zoneSqlFilter(zones)}
+        ${collectionSqlFilter(vaultId, collectionId)}
         ORDER BY i.updated_at DESC
         LIMIT ${limit}`,
   );
@@ -508,33 +525,11 @@ export async function captureLiveNote(
   const sourceId = `src_${crypto.randomUUID().replace(/-/g, "")}`;
   const revisionId = `rev_${crypto.randomUUID().replace(/-/g, "")}`;
   const activityId = `act_${crypto.randomUUID().replace(/-/g, "")}`;
-  const tags = Array.from(
-    new Set((input.tags ?? []).map((tag) => tag.trim()).filter(Boolean)),
-  ).slice(0, 20);
+  const tags = normalizeTagNames(input.tags);
   const finalTags = tags.length > 0 ? tags : ["capture"];
   const description = excerpt(content);
-
-  const [existingCollection] = await plane.query<{ id: string }>(
-    `SELECT id FROM collections WHERE vault_id = ? AND name = 'Inbox' LIMIT 1`,
-    [vaultId],
-  );
-  const inboxCollectionId = existingCollection?.id ?? "col_inbox";
-
-  const tagRows: Array<{ id: string; name: string }> = [];
-  for (const name of finalTags) {
-    const [existing] = await plane.query<{ id: string }>(
-      `SELECT id FROM tags WHERE vault_id = ? AND name = ? LIMIT 1`,
-      [vaultId, name],
-    );
-    const tagId = existing?.id ?? `tag_${crypto.randomUUID().replace(/-/g, "")}`;
-    if (!existing) {
-      await plane.query(
-        `INSERT INTO tags (id, vault_id, name, color, created_at) VALUES (?, ?, ?, NULL, ?)`,
-        [tagId, vaultId, name, now],
-      );
-    }
-    tagRows.push({ id: tagId, name });
-  }
+  const collection = await ensureCollection(plane, vaultId, "Inbox", authorId);
+  const tagRows = await resolveTags(plane, vaultId, finalTags);
 
   const statements = [
     {
@@ -542,15 +537,6 @@ export async function captureLiveNote(
             VALUES (?, 'My Vault', NULL, '{}', 'active', ?, ?)`,
       params: [vaultId, now, now],
     },
-    ...(existingCollection
-      ? []
-      : [
-          {
-            sql: `INSERT OR IGNORE INTO collections (id, vault_id, name, description, created_by, created_at, updated_at)
-                  VALUES ('col_inbox', ?, 'Inbox', NULL, ?, ?, ?)`,
-            params: [vaultId, authorId, now, now],
-          },
-        ]),
     {
       sql: `INSERT INTO sources
               (id, vault_id, source_type, origin_uri, domain, captured_at, captured_by, metadata_json, content_hash, parent_source_id, created_at)
@@ -594,7 +580,7 @@ export async function captureLiveNote(
     {
       sql: `INSERT OR IGNORE INTO collection_items (vault_id, collection_id, item_id, added_at)
             VALUES (?, ?, ?, ?)`,
-      params: [vaultId, inboxCollectionId, id, now],
+      params: [vaultId, collection.id, id, now],
     },
     {
       sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)
@@ -799,45 +785,12 @@ export async function updateLiveMetadata(
 
   const now = Date.now();
   const title = input.title.trim() || current.title;
-  const tags = Array.from(new Set(input.tags.map((tag) => tag.trim()).filter(Boolean))).slice(
-    0,
-    20,
-  );
+  const tags = normalizeTagNames(input.tags);
   const collectionName = input.collection?.trim() || null;
-
-  const tagRows: Array<{ id: string }> = [];
-  for (const name of tags) {
-    const [existing] = await plane.query<{ id: string }>(
-      `SELECT id FROM tags WHERE vault_id = ? AND name = ? LIMIT 1`,
-      [vaultId, name],
-    );
-    const tagId = existing?.id ?? `tag_${crypto.randomUUID().replace(/-/g, "")}`;
-    if (!existing) {
-      await plane.query(
-        `INSERT INTO tags (id, vault_id, name, color, created_at) VALUES (?, ?, ?, NULL, ?)`,
-        [tagId, vaultId, name, now],
-      );
-    }
-    tagRows.push({ id: tagId });
-  }
-
-  let collectionId: string | null = null;
-  if (collectionName) {
-    const [existing] = await plane.query<{ id: string }>(
-      `SELECT id FROM collections WHERE vault_id = ? AND name = ? LIMIT 1`,
-      [vaultId, collectionName],
-    );
-    if (existing) {
-      collectionId = existing.id;
-    } else {
-      collectionId = `col_${crypto.randomUUID().replace(/-/g, "")}`;
-      await plane.query(
-        `INSERT INTO collections (id, vault_id, name, description, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, NULL, ?, ?, ?)`,
-        [collectionId, vaultId, collectionName, authorId, now, now],
-      );
-    }
-  }
+  const tagRows = await resolveTags(plane, vaultId, tags);
+  const collection = collectionName
+    ? await ensureCollection(plane, vaultId, collectionName, authorId)
+    : null;
 
   const activityId = `act_${crypto.randomUUID().replace(/-/g, "")}`;
   await plane.batch([
@@ -857,12 +810,12 @@ export async function updateLiveMetadata(
       sql: `DELETE FROM collection_items WHERE vault_id = ? AND item_id = ?`,
       params: [vaultId, itemId],
     },
-    ...(collectionId
+    ...(collection
       ? [
           {
             sql: `INSERT INTO collection_items (vault_id, collection_id, item_id, added_at)
                   VALUES (?, ?, ?, ?)`,
-            params: [vaultId, collectionId, itemId, now],
+            params: [vaultId, collection.id, itemId, now],
           },
         ]
       : []),

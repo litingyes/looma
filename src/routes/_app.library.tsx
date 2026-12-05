@@ -1,11 +1,31 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { ArrowUpRight, Filter, LayoutGrid, List, Search } from "lucide-react";
+import {
+  createFileRoute,
+  Link,
+  useNavigate,
+  useRouteContext,
+  useRouter,
+} from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  ArrowUpRight,
+  Filter,
+  FolderOpen,
+  LayoutGrid,
+  List,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
 import { listItems } from "@/server/functions";
 import type { ItemKind } from "@/lib/types";
 import type { MessageKey } from "@/lib/i18n/messages/en";
 import { useI18n } from "@/lib/i18n/react";
+import { useDeleteCollection } from "@/lib/api/generated/collections/collections";
 import { KindBadge } from "@/components/app-shell";
+import { CollectionDialog } from "@/components/collection-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +40,11 @@ import {
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/library")({
-  loader: () => listItems(),
+  validateSearch: (search: Record<string, unknown>): { collection?: string } => ({
+    collection: typeof search.collection === "string" ? search.collection : undefined,
+  }),
+  loaderDeps: ({ search }) => ({ collection: search.collection }),
+  loader: ({ deps }) => listItems({ data: { collectionId: deps.collection } }),
   component: LibraryPage,
 });
 
@@ -35,10 +59,44 @@ const filters: Array<{ labelKey: MessageKey; value: "all" | ItemKind }> = [
 
 function LibraryPage() {
   const items = Route.useLoaderData();
+  const search = Route.useSearch();
+  const { collections } = useRouteContext({ from: "/_app" });
   const { t, relativeTime } = useI18n();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const deleteMutation = useDeleteCollection();
   const [kind, setKind] = useState<"all" | ItemKind>("all");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"table" | "list">("table");
+  const [collectionDialog, setCollectionDialog] = useState<"create" | "rename" | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const activeCollection = collections.find((collection) => collection.id === search.collection);
+  const collectionIsEmpty = Boolean(activeCollection) && items.length === 0;
+
+  useEffect(() => {
+    if (search.collection && !activeCollection) {
+      void navigate({ to: "/library", search: {}, replace: true });
+    }
+  }, [activeCollection, navigate, search.collection]);
+
+  async function removeCollection() {
+    if (!activeCollection) return;
+    if (!window.confirm(t("collections.deleteConfirm", { name: activeCollection.name }))) return;
+
+    setDeleting(true);
+    try {
+      await deleteMutation.mutateAsync({ collectionId: activeCollection.id });
+      toast.success(t("collections.deleted"));
+      await queryClient.invalidateQueries();
+      await router.invalidate();
+      await navigate({ to: "/library", search: {} });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("collections.deleteFailed"));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -61,17 +119,88 @@ function LibraryPage() {
             <LayoutGrid className="size-3.5" />
             {t("nav.library")}
           </div>
-          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">{t("library.title")}</h1>
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">
+            {activeCollection ? activeCollection.name : t("library.title")}
+          </h1>
           <p className="mt-2 max-w-xl text-[13px] leading-6 text-muted-foreground">
-            {t("library.description")}
+            {activeCollection
+              ? t("library.collectionDescription", { count: activeCollection.itemCount })
+              : t("library.description")}
           </p>
         </div>
-        <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
-          <span>{t("library.count", { count: items.length })}</span>
-          <span className="text-border">/</span>
-          <span>{t("library.shown", { shown: filtered.length })}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {activeCollection ? (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-[11px]"
+                onClick={() => setCollectionDialog("rename")}
+              >
+                <Pencil className="size-3" />
+                {t("collections.rename")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 text-[11px] text-muted-foreground hover:text-destructive"
+                disabled={deleting}
+                onClick={() => void removeCollection()}
+              >
+                <Trash2 className="size-3" />
+                {t("collections.delete")}
+              </Button>
+            </>
+          ) : null}
+          <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+            <span>{t("library.count", { count: items.length })}</span>
+            <span className="text-border">/</span>
+            <span>{t("library.shown", { shown: filtered.length })}</span>
+          </div>
         </div>
       </header>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Link
+          to="/library"
+          search={{}}
+          className={cn(
+            "inline-flex h-7 items-center rounded-md border px-2.5 text-[11px] transition-colors",
+            !activeCollection
+              ? "border-foreground/20 bg-muted/50 font-medium text-foreground"
+              : "text-muted-foreground hover:border-foreground/20 hover:text-foreground",
+          )}
+        >
+          {t("collections.all")}
+        </Link>
+        {collections.map((collection) => (
+          <Link
+            key={collection.id}
+            to="/library"
+            search={{ collection: collection.id }}
+            className={cn(
+              "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] transition-colors",
+              activeCollection?.id === collection.id
+                ? "border-foreground/20 bg-muted/50 font-medium text-foreground"
+                : "text-muted-foreground hover:border-foreground/20 hover:text-foreground",
+            )}
+          >
+            <FolderOpen className="size-3 opacity-60" />
+            {collection.name}
+            <span className="font-mono text-[9px] text-muted-foreground/70">
+              {collection.itemCount}
+            </span>
+          </Link>
+        ))}
+        <button
+          type="button"
+          onClick={() => setCollectionDialog("create")}
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-dashed px-2.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
+        >
+          <Plus className="size-3" />
+          {t("collections.new")}
+        </button>
+      </div>
 
       <div className="flex flex-col gap-3 border-y border-border py-3 lg:flex-row lg:items-center">
         <div className="flex flex-wrap items-center gap-1">
@@ -135,8 +264,14 @@ function LibraryPage() {
       {filtered.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed p-8 text-center">
           <Search className="size-5 text-muted-foreground/50" />
-          <p className="mt-3 text-[13px] font-medium">{t("library.emptyTitle")}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">{t("library.emptyDescription")}</p>
+          <p className="mt-3 text-[13px] font-medium">
+            {collectionIsEmpty ? t("library.emptyCollectionTitle") : t("library.emptyTitle")}
+          </p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {collectionIsEmpty
+              ? t("library.emptyCollectionDescription")
+              : t("library.emptyDescription")}
+          </p>
         </div>
       ) : view === "table" ? (
         <div className="overflow-hidden rounded-md border bg-card">
@@ -180,9 +315,17 @@ function LibraryPage() {
                     <span className="font-mono text-[10px]">{item.source.label}</span>
                   </TableCell>
                   <TableCell className="hidden py-2.5 lg:table-cell">
-                    <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
-                      {item.collection ?? "—"}
-                    </Badge>
+                    {item.collectionId && item.collection ? (
+                      <Link to="/library" search={{ collection: item.collectionId }}>
+                        <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
+                          {item.collection}
+                        </Badge>
+                      </Link>
+                    ) : (
+                      <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
+                        —
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell className="py-2.5 pr-4 text-right font-mono text-[10px] text-muted-foreground">
                     {relativeTime(item.updatedAt)}
@@ -226,6 +369,19 @@ function LibraryPage() {
           ))}
         </div>
       )}
+
+      {collectionDialog ? (
+        <CollectionDialog
+          mode={collectionDialog}
+          collection={collectionDialog === "rename" ? activeCollection : undefined}
+          onClose={() => setCollectionDialog(null)}
+          onSaved={(collection) => {
+            if (collectionDialog === "create") {
+              void navigate({ to: "/library", search: { collection: collection.id } });
+            }
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type {
   AgentAccessSummary,
   AgentScope,
   AgentTokenRecord,
+  Collection,
   InboxJob,
   ItemDetail,
   ItemSummary,
@@ -25,6 +26,7 @@ import {
   listItems as listItemsService,
   searchItems as searchItemsService,
 } from "./services/items";
+import { listCollections as listCollectionsService } from "./services/collections";
 import { getViewer as getViewerService } from "./session";
 import { getWorkspaceStatus as getWorkspaceStatusService } from "./workspace";
 
@@ -65,8 +67,17 @@ export const getAuthStatus = createServerFn({ method: "GET" }).handler(async () 
   ),
 }));
 
-export const listItems = createServerFn({ method: "GET" }).handler(
-  async (): Promise<ItemSummary[]> => withUiAuth(() => listItemsService(serverRequestContext())),
+export const listItems = createServerFn({ method: "GET" })
+  .validator((data: { collectionId?: string } | undefined) => data ?? {})
+  .handler(async ({ data }): Promise<ItemSummary[]> =>
+    withUiAuth(() =>
+      listItemsService(serverRequestContext(), 200, { collectionId: data.collectionId }),
+    ),
+  );
+
+export const listCollections = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Collection[]> =>
+    withUiAuth(() => listCollectionsService(serverRequestContext())),
 );
 
 export const getItem = createServerFn({ method: "GET" })

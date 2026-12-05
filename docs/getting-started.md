@@ -54,6 +54,18 @@ and create commands.
    OAuth secret into `.env.local`.
 4. Restart `pnpm dev`, open `/login` and complete the Cloudflare authorization.
 
+## Capture, organize, export
+
+- **Capture**: open Capture and pick Note or File. Web pages can still appear as
+  imported or demo data, but Looma has no server-side web capture.
+- **Organize**: create collections from the sidebar `+` or the Library chips.
+  One item belongs to one collection in this version; deleting a collection
+  keeps its items. The Inbox collection is recreated on the next note/file
+  capture if you delete it.
+- **Export**: use **Export item** on a text item, or **Request vault export** in
+  Settings. The vault ZIP contains a manifest, JSONL data, original blobs, and
+  checksums; the limit is 25MB.
+
 ## Where to go next
 
 - [Architecture](/docs/architecture)

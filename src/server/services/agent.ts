@@ -338,7 +338,7 @@ export async function getAgentOverview(
         contextTokens: MAX_CONTEXT_TOKENS,
         contextBytes: MAX_CONTEXT_BYTES,
       },
-      scopes: ["vault:read"],
+      scopes: ctx.actor?.type === "agent" ? ctx.actor.scopes : ["vault:read"],
     },
     generatedAt: Date.now(),
   };

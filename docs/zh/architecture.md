@@ -72,11 +72,34 @@ interface RequestContext {
 
 - D1 表：`vaults`、`sources`、`items`、`revisions`、`blobs`、`relations`、
   `collections`、`collection_items`、`tags`、`item_tags`、`activities`、
-  `processing_jobs`、`search_documents`、`search_fts`。
+  `processing_jobs`、`search_documents`、`search_fts`。集合与导出复用这些基线表，
+  没有为它们新增表。
 - Revisions 是 append-only，由 SQLite triggers 强制。
 - Revision commit 使用条件 INSERT + CAS batch，冲突不会留下 orphan revision。
 - FTS5 使用 trigram tokenizer；1–2 个字符的 CJK 查询回退到 LIKE。
 - `search_fts` 是虚拟表，不进入 Drizzle schema；继续由原始 SQL 查询。
+
+## 集合
+
+`collections` 与 `collection_items` 在基线中已经存在；本版本补上 CRUD 与计数。
+一个条目最多属于一个集合：写入时替换成员关系，读取用 `LIMIT 1`。Library 把
+集合当作过滤条件（`/library?collection=<id>`），因此表格、kind 筛选与搜索仍然
+只有一份。删除集合只移除成员关系，不删除条目。
+
+`ensureCollection` 按名称解析默认 Inbox，而不是硬编码 `col_inbox` id，因此
+重命名或删除 Inbox 不会让后续笔记/文件采集写进错误集合；下一次采集会按需重建 Inbox。
+
+## 导出
+
+`GET /api/v1/export` 用原始 SQL 读取条目、来源、修订、集合与 blob 元数据，
+从 R2 读取对象，在内存中组装 store-only ZIP。归档包含 manifest、JSONL 文件、
+`blobs/<blobId>`，以及覆盖其他所有文件的 `checksums.sha256`。上限 25MB；
+超出返回 `413 export_too_large`。缺失的 R2 对象会被跳过并记录在 manifest 中，
+不会让整个导出失败。
+
+单品导出返回带 front matter 的 Markdown；二进制条目继续使用 blob 下载。两个
+导出端点对 Bearer token 都要求 `export:create`。live 模式导出会写一条
+`vault.export` 活动。
 
 ## 数据访问
 
@@ -133,7 +156,8 @@ Agent（Bearer）
 - `LOOMA_KV`（namespace `looma-kv`）只存 token 元数据、secret hash 和加密的浏览器会话快照；不存用户内容。
 - token 是 opaque 字符串 `looma_agent_<id>_<secret>`，服务端只存 hash；明文只显示一次。
 - token 绑定创建时的 Cloudflare account 和 Vault；Agent 不能通过参数切换。
-- REST 的 Bearer 只开放 `vault:read` 与可选 `capture:create`；MCP 永远只读。
+- REST 的 Bearer 开放 `vault:read` 与可选的 `capture:create`、`export:create`；
+  MCP 永远只读。
 - 本地 `pnpm dev` 没有 Cloudflare Vite Plugin，使用内存 token store；生产走
   `cloudflare:workers` 的 `LOOMA_KV` binding。
 - 撤销写 `revokedAt` 墓碑；KV 最终一致，跨 colo 传播最多约 60 秒。

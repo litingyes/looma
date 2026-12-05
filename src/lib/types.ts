@@ -26,8 +26,18 @@ export interface ItemSummary {
   processingState: ProcessingState;
   source: SourceRef;
   collection?: string;
+  collectionId?: string;
   tags: string[];
   excerpt: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  description?: string;
+  itemCount: number;
   createdAt: number;
   updatedAt: number;
 }

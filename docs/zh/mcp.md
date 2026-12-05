@@ -21,7 +21,8 @@ Looma 的 Agent 访问分成两层：
 
 1. 输入 token 名称，例如 `Cursor`。
 2. 选择 7 天或 30 天有效期。
-3. 需要让 Agent 创建笔记/文件时勾选 **允许采集**；否则只发 `vault:read`。
+3. 需要让 Agent 创建笔记/文件时勾选 **允许采集**；需要下载整库 ZIP 时勾选
+   **允许导出**；否则只发 `vault:read`。
 4. 点击 **Create token**。
 
 明文 token 只显示一次，形如：
@@ -48,10 +49,12 @@ scope 不足返回 `403`，并带 `WWW-Authenticate`。
 
 | Scope | 能力 |
 |---|---|
-| `vault:read` | 读取 items、search、context、relations、blob；使用 MCP |
-| `capture:create` | 额外允许 `POST /api/v1/items` 和 `POST /api/v1/uploads` |
+| `vault:read` | 读取 items、search、context、relations、collections、blob；使用 MCP |
+| `capture:create` | 额外允许 `POST /api/v1/items` 与 `POST /api/v1/uploads` |
+| `export:create` | 额外允许 `GET /api/v1/export` 与 `GET /api/v1/items/{itemId}/export` |
 
-写改、删除、恢复、归档和 token 管理不开放给 Agent token。
+写改、删除、恢复、归档、集合管理与 token 管理不开放给 Agent token。集合变更只
+允许 cookie 会话。MCP 本身不导出；导出是 REST 下载。
 
 ## MCP 端点
 
@@ -167,7 +170,8 @@ Agent 在回答里引用来源。
 
 ## 限制与安全
 
-- **只读**：MCP 不提供 create/update/delete/propose；修改数据请用 Web UI。
+- **只读**：MCP 不提供 create/update/delete/propose 或导出；这些操作请使用
+  REST API 或 Web UI。
 - **作用域固定**：token 绑定创建时的 Cloudflare 账户和 Vault，不能通过参数切换。
 - **会话绑定**：token 重放浏览器会话；会话过期后返回 `401`，请重新创建 token。
 - **撤销传播**：token 存在 Cloudflare KV，撤销通常立即生效，但跨 colo 可能有最多约 60 秒

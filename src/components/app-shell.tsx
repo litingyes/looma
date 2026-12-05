@@ -17,13 +17,14 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { Viewer } from "@/lib/types";
+import type { Collection, Viewer } from "@/lib/types";
 import type { MessageKey } from "@/lib/i18n/messages/en";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCaptureNote } from "@/lib/api/generated/items/items";
 import { useUploadFile } from "@/lib/api/generated/uploads/uploads";
 import { useI18n } from "@/lib/i18n/react";
 import { LocaleToggle } from "@/components/locale-toggle";
+import { CollectionDialog } from "@/components/collection-dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -36,16 +37,6 @@ const nav = [
   { to: "/search", labelKey: "nav.search", icon: Search },
   { to: "/docs", labelKey: "nav.docs", icon: BookOpen },
 ] as const satisfies ReadonlyArray<{ to: string; labelKey: MessageKey; icon: typeof Inbox }>;
-
-const collections = [
-  { labelKey: "collections.research", icon: FolderOpen, count: 4 },
-  { labelKey: "collections.engineering", icon: FileText, count: 3 },
-  { labelKey: "collections.personal", icon: Archive, count: 1 },
-] as const satisfies ReadonlyArray<{
-  labelKey: MessageKey;
-  icon: typeof FolderOpen;
-  count: number;
-}>;
 
 const breadcrumbs: Record<string, MessageKey> = {
   inbox: "nav.inbox",
@@ -78,7 +69,15 @@ function useDarkMode() {
   return { dark, toggle };
 }
 
-export function AppShell({ viewer, children }: { viewer: Viewer; children: ReactNode }) {
+export function AppShell({
+  viewer,
+  collections,
+  children,
+}: {
+  viewer: Viewer;
+  collections: Collection[];
+  children: ReactNode;
+}) {
   const { dark, toggle } = useDarkMode();
   const { t, locale } = useI18n();
   const navigate = useNavigate();
@@ -86,6 +85,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [query, setQuery] = useState("");
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [collectionDialogOpen, setCollectionDialogOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const docsHref = locale === "zh-CN" ? "/zh/docs" : "/docs";
 
@@ -175,23 +175,40 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
           </nav>
 
           <div className="mt-6 px-3">
-            <div className="mb-1 px-2 font-mono text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/40">
-              {t("nav.collections")}
+            <div className="mb-1 flex items-center justify-between px-2">
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/40">
+                {t("nav.collections")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCollectionDialogOpen(true)}
+                aria-label={t("collections.new")}
+                title={t("collections.new")}
+                className="grid size-4 place-items-center rounded text-sidebar-foreground/40 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              >
+                <Plus className="size-3" />
+              </button>
             </div>
             <div className="space-y-0.5">
               {collections.map((collection) => (
                 <Link
-                  key={collection.labelKey}
+                  key={collection.id}
                   to="/library"
+                  search={{ collection: collection.id }}
                   className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 >
-                  <collection.icon className="size-4 opacity-60" />
-                  <span className="flex-1">{t(collection.labelKey)}</span>
+                  <FolderOpen className="size-4 opacity-60" />
+                  <span className="flex-1 truncate">{collection.name}</span>
                   <span className="font-mono text-[10px] text-sidebar-foreground/35">
-                    {collection.count}
+                    {collection.itemCount}
                   </span>
                 </Link>
               ))}
+              {collections.length === 0 ? (
+                <p className="px-2.5 py-1 text-[11px] leading-5 text-sidebar-foreground/40">
+                  {t("collections.empty")}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -292,6 +309,17 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
 
       {captureOpen ? (
         <CaptureDialog demo={viewer.demo} onClose={() => setCaptureOpen(false)} />
+      ) : null}
+
+      {collectionDialogOpen ? (
+        <CollectionDialog
+          mode="create"
+          onClose={() => setCollectionDialogOpen(false)}
+          onSaved={(collection) => {
+            setCollectionDialogOpen(false);
+            void navigate({ to: "/library", search: { collection: collection.id } });
+          }}
+        />
       ) : null}
     </div>
   );

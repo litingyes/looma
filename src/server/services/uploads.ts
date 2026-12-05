@@ -1,6 +1,7 @@
 import type { RequestContext } from "../context";
 import { ApiError } from "../errors";
 import { sha256HexBytes } from "../live";
+import { ensureCollection } from "../db/taxonomy";
 import { requireViewer } from "../session";
 import { getWorkspace } from "../workspace";
 
@@ -70,23 +71,10 @@ export async function uploadFile(ctx: RequestContext, file: File): Promise<{ ite
 
   if (!existingBlob) await plane.putObject(objectKey, buffer, mimeType);
 
-  const [existingCollection] = await plane.query<{ id: string }>(
-    `SELECT id FROM collections WHERE vault_id = ? AND name = 'Inbox' LIMIT 1`,
-    [vaultId],
-  );
-  const inboxCollectionId = existingCollection?.id ?? "col_inbox";
+  const collection = await ensureCollection(plane, vaultId, "Inbox", viewer.id);
 
   try {
     await plane.batch([
-      ...(existingCollection
-        ? []
-        : [
-            {
-              sql: `INSERT OR IGNORE INTO collections (id, vault_id, name, description, created_by, created_at, updated_at)
-                    VALUES ('col_inbox', ?, 'Inbox', NULL, ?, ?, ?)`,
-              params: [vaultId, viewer.id, now, now],
-            },
-          ]),
       {
         sql: `INSERT INTO sources
                 (id, vault_id, source_type, origin_uri, domain, captured_at, captured_by, metadata_json, content_hash, parent_source_id, created_at)
@@ -162,7 +150,7 @@ export async function uploadFile(ctx: RequestContext, file: File): Promise<{ ite
       {
         sql: `INSERT OR IGNORE INTO collection_items (vault_id, collection_id, item_id, added_at)
               VALUES (?, ?, ?, ?)`,
-        params: [vaultId, inboxCollectionId, itemId, now],
+        params: [vaultId, collection.id, itemId, now],
       },
       {
         sql: `INSERT INTO activities (id, vault_id, actor_id, action, target_type, target_id, metadata_json, created_at)

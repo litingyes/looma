@@ -25,7 +25,8 @@ src/
 ├── routes/               TanStack Router file routes
 ├── server/
 │   ├── api/              Hono /api/v1 and OpenAPI
-│   ├── db/               Drizzle schema + D1 adapter
+│   ├── db/               Drizzle schema, D1 adapter, collection/tag helpers
+│   ├── export/           store-only ZIP writer and vault archive builder
 │   ├── services/         shared business logic
 │   └── functions.ts      server functions for SSR loaders
 └── server.ts             custom server entry
@@ -40,6 +41,10 @@ src/
 - Prefer Drizzle for new read paths; keep using `plane.batch` for complex atomic
   writes.
 - User content, revisions, and blobs live only in the user's own D1/R2.
+- Collections and export reuse the baseline tables; do not add a migration for
+  them without a reviewed `migrations/000N_*.sql` change.
+- `ensureCollection` is the only path that creates the default Inbox collection;
+  never hard-code `col_inbox`.
 - Cloudflare resources follow `looma-<role>`, the Worker is `looma`, and bindings
   follow `LOOMA_*`. Update [Cloudflare resources](/docs/cloudflare-resources)
   before adding a resource.

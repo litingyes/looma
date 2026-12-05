@@ -25,7 +25,8 @@ src/
 ├── routes/               TanStack Router 文件路由
 ├── server/
 │   ├── api/              Hono /api/v1 与 OpenAPI
-│   ├── db/               Drizzle schema + D1 adapter
+│   ├── db/               Drizzle schema、D1 adapter、集合/标签工具
+│   ├── export/           store-only ZIP writer 与整库归档
 │   ├── services/         共享业务逻辑
 │   └── functions.ts      SSR loader 的 server functions
 └── server.ts             自定义 server entry
@@ -37,6 +38,8 @@ src/
 - API 契约以 `src/server/api/routes.ts` 和 `schemas.ts` 为源，生成物不要手改。
 - 新读代码优先使用 Drizzle；复杂原子写入继续使用 `plane.batch`。
 - 用户内容、revision 和 blob 只存在用户自己的 D1/R2。
+- 集合与导出复用基线表；没有审查 `migrations/000N_*.sql` 前不要新增迁移。
+- `ensureCollection` 是创建默认 Inbox 集合的唯一入口；不要硬编码 `col_inbox`。
 - Cloudflare 资源统一 `looma-<role>`，Worker 为 `looma`；binding 统一 `LOOMA_*`。新增资源前先更新 [Cloudflare resources](/zh/docs/cloudflare-resources)。
 
 ## 本地化

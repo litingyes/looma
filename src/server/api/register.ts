@@ -14,11 +14,27 @@ import {
   updateItemMetadata,
 } from "../services/items";
 import { AGENT_ZONES, getAgentContext } from "../services/agent";
+import {
+  createCollection,
+  deleteCollection,
+  listCollections,
+  updateCollection,
+} from "../services/collections";
 import { getBlob } from "../services/blobs";
 import { uploadFile } from "../services/uploads";
+import {
+  exportVault,
+  formatItemMarkdown,
+  isExportableItem,
+  itemExportFilename,
+} from "../export/service";
 import { apiRequestContext } from "./context";
 import {
   captureNoteRoute,
+  createCollectionRoute,
+  deleteCollectionRoute,
+  exportItemRoute,
+  exportVaultRoute,
   getBlobRoute,
   getContextRoute,
   getInboxRoute,
@@ -26,9 +42,11 @@ import {
   getItemRoute,
   getStatsRoute,
   healthRoute,
+  listCollectionsRoute,
   listItemsRoute,
   restoreRevisionRoute,
   searchItemsRoute,
+  updateCollectionRoute,
   updateContentRoute,
   updateMetadataRoute,
   uploadFileRoute,
@@ -41,9 +59,69 @@ export function registerApiRoutes(app: OpenAPIHono<ApiEnv>) {
   const agentZones = (c: Context<ApiEnv>) => (c.get("agent") ? { zones: AGENT_ZONES } : {});
 
   app.openapi(listItemsRoute, async (c) => {
-    const { limit } = c.req.valid("query");
-    const items = await listItems(apiRequestContext(c), limit, agentZones(c));
+    const { limit, collectionId } = c.req.valid("query");
+    const items = await listItems(apiRequestContext(c), limit, {
+      ...agentZones(c),
+      collectionId,
+    });
     return c.json(items, 200);
+  });
+
+  app.openapi(exportItemRoute, async (c) => {
+    const { itemId } = c.req.valid("param");
+    const item = await getItem(apiRequestContext(c), itemId, { allowWorkspace: false });
+    if (!item) throw new ApiError(404, "item_not_found", "Item not found.");
+    if (!isExportableItem(item)) {
+      throw new ApiError(409, "item_not_text", "Only items with a text body can be exported.");
+    }
+
+    return new Response(formatItemMarkdown(item), {
+      status: 200,
+      headers: {
+        "content-type": "text/markdown; charset=utf-8",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(itemExportFilename(item))}`,
+        "cache-control": "private, no-store",
+      },
+    });
+  });
+
+  app.openapi(exportVaultRoute, async (c) => {
+    const archive = await exportVault(apiRequestContext(c));
+    const body = archive.zip.buffer.slice(
+      archive.zip.byteOffset,
+      archive.zip.byteOffset + archive.zip.byteLength,
+    ) as ArrayBuffer;
+
+    return new Response(body, {
+      status: 200,
+      headers: {
+        "content-type": "application/zip",
+        "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(archive.filename)}`,
+        "content-length": String(archive.zip.byteLength),
+        "cache-control": "private, no-store",
+      },
+    });
+  });
+
+  app.openapi(listCollectionsRoute, async (c) =>
+    c.json(await listCollections(apiRequestContext(c), agentZones(c)), 200),
+  );
+
+  app.openapi(createCollectionRoute, async (c) => {
+    const input = c.req.valid("json");
+    return c.json(await createCollection(apiRequestContext(c), input), 201);
+  });
+
+  app.openapi(updateCollectionRoute, async (c) => {
+    const { collectionId } = c.req.valid("param");
+    const input = c.req.valid("json");
+    return c.json(await updateCollection(apiRequestContext(c), collectionId, input), 200);
+  });
+
+  app.openapi(deleteCollectionRoute, async (c) => {
+    const { collectionId } = c.req.valid("param");
+    await deleteCollection(apiRequestContext(c), collectionId);
+    return c.body(null, 204);
   });
 
   app.openapi(getItemRoute, async (c) => {

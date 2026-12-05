@@ -2,8 +2,11 @@ import { createRoute, z } from "@hono/zod-openapi";
 import {
   apiErrorSchema,
   captureNoteInputSchema,
+  collectionIdParamsSchema,
+  collectionSchema,
   contextPackageSchema,
   contextQuerySchema,
+  createCollectionInputSchema,
   healthResponseSchema,
   inboxJobSchema,
   itemDetailSchema,
@@ -14,6 +17,7 @@ import {
   relationsQuerySchema,
   revisionParamsSchema,
   searchQuerySchema,
+  updateCollectionInputSchema,
   updateContentInputSchema,
   updateMetadataInputSchema,
   uploadResponseSchema,
@@ -160,7 +164,7 @@ export const getInboxRoute = createRoute({
   path: "/api/v1/inbox",
   operationId: "getInbox",
   tags: ["inbox"],
-  summary: "Processing jobs and recent captures",
+  summary: "Processing jobs and recent items",
   security: secured,
   responses: {
     200: {
@@ -328,9 +332,135 @@ export const getBlobRoute = createRoute({
   },
 });
 
+const exportErrorResponses = {
+  ...errorResponses,
+  413: {
+    description: "Export is larger than 25MB",
+    content: { "application/json": { schema: apiErrorSchema } },
+  },
+} as const;
+
+export const exportItemRoute = createRoute({
+  method: "get",
+  path: "/api/v1/items/{itemId}/export",
+  operationId: "exportItem",
+  tags: ["exports"],
+  summary: "Export one text item as Markdown",
+  security: secured,
+  request: { params: itemIdParamsSchema },
+  responses: {
+    200: {
+      description: "Markdown file",
+      content: { "text/markdown": { schema: z.string() } },
+    },
+    ...errorResponses,
+    409: {
+      description: "The item has no text body",
+      content: { "application/json": { schema: apiErrorSchema } },
+    },
+  },
+});
+
+export const exportVaultRoute = createRoute({
+  method: "get",
+  path: "/api/v1/export",
+  operationId: "exportVault",
+  tags: ["exports"],
+  summary: "Export the vault as a ZIP archive",
+  security: secured,
+  responses: {
+    200: {
+      description: "ZIP archive",
+      content: { "application/zip": { schema: z.string().openapi({ format: "binary" }) } },
+    },
+    ...exportErrorResponses,
+  },
+});
+
+export const listCollectionsRoute = createRoute({
+  method: "get",
+  path: "/api/v1/collections",
+  operationId: "listCollections",
+  tags: ["collections"],
+  summary: "List collections with active item counts",
+  security: secured,
+  responses: {
+    200: {
+      description: "Collections",
+      content: { "application/json": { schema: z.array(collectionSchema) } },
+    },
+    ...errorResponses,
+  },
+});
+
+export const createCollectionRoute = createRoute({
+  method: "post",
+  path: "/api/v1/collections",
+  operationId: "createCollection",
+  tags: ["collections"],
+  summary: "Create a collection",
+  security: secured,
+  request: {
+    body: {
+      required: true,
+      content: { "application/json": { schema: createCollectionInputSchema } },
+    },
+  },
+  responses: {
+    201: {
+      description: "Created collection",
+      content: { "application/json": { schema: collectionSchema } },
+    },
+    ...errorResponses,
+  },
+});
+
+export const updateCollectionRoute = createRoute({
+  method: "patch",
+  path: "/api/v1/collections/{collectionId}",
+  operationId: "updateCollection",
+  tags: ["collections"],
+  summary: "Rename a collection or change its description",
+  security: secured,
+  request: {
+    params: collectionIdParamsSchema,
+    body: {
+      required: true,
+      content: { "application/json": { schema: updateCollectionInputSchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: "Updated collection",
+      content: { "application/json": { schema: collectionSchema } },
+    },
+    ...errorResponses,
+  },
+});
+
+export const deleteCollectionRoute = createRoute({
+  method: "delete",
+  path: "/api/v1/collections/{collectionId}",
+  operationId: "deleteCollection",
+  tags: ["collections"],
+  summary: "Delete a collection; items stay in the library",
+  security: secured,
+  request: { params: collectionIdParamsSchema },
+  responses: {
+    204: { description: "Collection deleted" },
+    ...errorResponses,
+  },
+});
+
 export const apiRouteDefinitions = [
   healthRoute,
   listItemsRoute,
+  listCollectionsRoute,
+  exportItemRoute,
+  exportVaultRoute,
+  createCollectionRoute,
+  updateCollectionRoute,
+  deleteCollectionRoute,
   getItemRoute,
   searchItemsRoute,
   getContextRoute,

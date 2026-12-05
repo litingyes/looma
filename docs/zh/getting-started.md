@@ -52,6 +52,17 @@ Agent token 需要的 KV namespace 是 `looma-kv`；资源命名、binding 和�
    写入 `.env.local`。
 4. 重启 `pnpm dev`，访问 `/login`，完成 Cloudflare 授权。
 
+## 采集、整理、导出
+
+- **采集**：打开 Capture，选择 Note 或 File。网页仍可作为导入/demo 数据存在，
+  但 Looma 不提供服务端网页采集。
+- **整理**：从侧栏 `+` 或 Library 的集合 chips 新建集合。本版本一个条目属于
+  一个集合；删除集合不会删除条目。如果删除了 Inbox 集合，下次笔记/文件采集
+  会自动重建。
+- **导出**：在文本条目上使用 **Export item**，或在 Settings 中使用
+  **Request vault export**。整库 ZIP 包含 manifest、JSONL 数据、原始文件与
+  校验和，上限 25MB。
+
 ## 下一步
 
 - [Architecture](/zh/docs/architecture)

@@ -16,7 +16,8 @@ import {
 import { toast } from "sonner";
 import { createAgentToken, getAgentAccess, getStats, revokeAgentToken } from "@/server/functions";
 import { useI18n } from "@/lib/i18n/react";
-import type { AgentTokenRecord } from "@/lib/types";
+import { downloadFile } from "@/lib/download";
+import type { AgentScope, AgentTokenRecord } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +36,18 @@ function SettingsPage() {
   const { stats, agent } = Route.useLoaderData();
   const { viewer } = useRouteContext({ from: "/_app" });
   const { t, relativeTime, formatNumber } = useI18n();
+  const [exporting, setExporting] = useState(false);
+
+  async function exportVault() {
+    setExporting(true);
+    try {
+      await downloadFile("/api/v1/export", "looma-export.zip");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("settings.exportFailed"));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div className="space-y-8">
@@ -150,9 +163,10 @@ function SettingsPage() {
                 variant="outline"
                 size="sm"
                 className="h-8 w-full text-[11px]"
-                onClick={() => toast.message(t("settings.exportToast"))}
+                disabled={exporting}
+                onClick={() => void exportVault()}
               >
-                {t("settings.requestExport")}
+                {exporting ? t("settings.exporting") : t("settings.requestExport")}
               </Button>
             </CardContent>
           </Card>
@@ -204,6 +218,7 @@ function AgentAccessCard({
   const [name, setName] = useState("");
   const [expiresInDays, setExpiresInDays] = useState(30);
   const [allowCapture, setAllowCapture] = useState(false);
+  const [allowExport, setAllowExport] = useState(false);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ token: string; record: AgentTokenRecord } | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -216,10 +231,14 @@ function AgentAccessCard({
 
     setCreating(true);
     try {
+      const scopes: AgentScope[] = ["vault:read"];
+      if (allowCapture) scopes.push("capture:create");
+      if (allowExport) scopes.push("export:create");
+
       const result = await createTokenFn({
         data: {
           name: name.trim(),
-          scopes: allowCapture ? ["vault:read", "capture:create"] : ["vault:read"],
+          scopes,
           expiresInDays,
         },
       });
@@ -319,15 +338,26 @@ function AgentAccessCard({
               </Button>
             </div>
 
-            <label className="flex w-fit items-center gap-2 text-[11px] text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={allowCapture}
-                onChange={(event) => setAllowCapture(event.target.checked)}
-                className="size-3.5 accent-foreground"
-              />
-              {t("settings.allowCapture")}
-            </label>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              <label className="flex w-fit items-center gap-2 text-[11px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={allowCapture}
+                  onChange={(event) => setAllowCapture(event.target.checked)}
+                  className="size-3.5 accent-foreground"
+                />
+                {t("settings.allowCapture")}
+              </label>
+              <label className="flex w-fit items-center gap-2 text-[11px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={allowExport}
+                  onChange={(event) => setAllowExport(event.target.checked)}
+                  className="size-3.5 accent-foreground"
+                />
+                {t("settings.allowExport")}
+              </label>
+            </div>
 
             {created ? (
               <div className="space-y-3 rounded-md border border-foreground/15 bg-muted/40 p-3">

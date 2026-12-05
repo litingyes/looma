@@ -78,13 +78,40 @@ interface RequestContext {
 
 - D1 tables: `vaults`, `sources`, `items`, `revisions`, `blobs`, `relations`,
   `collections`, `collection_items`, `tags`, `item_tags`, `activities`,
-  `processing_jobs`, `search_documents`, `search_fts`.
+  `processing_jobs`, `search_documents`, `search_fts`. Collections and export
+  reuse these baseline tables; no new tables were added for either.
 - Revisions are append-only, enforced by SQLite triggers.
 - A revision commit uses a conditional INSERT plus a CAS batch, so a conflict
   never leaves an orphan revision.
 - FTS5 uses the trigram tokenizer; 1–2 character CJK queries fall back to LIKE.
 - `search_fts` is a virtual table and is not expressed in the Drizzle schema;
   it keeps being queried with raw SQL.
+
+## Collections
+
+`collections` and `collection_items` already existed in the baseline. This
+version gives them CRUD and counts. One item belongs to at most one collection;
+writes replace the membership, reads use `LIMIT 1`. The Library treats a
+collection as a filter (`/library?collection=<id>`), so the same table, kind
+filter, and search stay in one page. Deleting a collection removes memberships
+but not items.
+
+`ensureCollection` resolves the default Inbox by name rather than a hard-coded
+`col_inbox` id, so renaming or deleting Inbox cannot redirect later note/file
+captures into the wrong collection; a later note/file capture recreates Inbox if needed.
+
+## Export
+
+`GET /api/v1/export` reads items, sources, revisions, collections, and blob
+metadata with raw SQL, fetches R2 objects, and assembles a store-only ZIP in
+memory. The archive contains a manifest, JSONL files, `blobs/<blobId>`, and a
+`checksums.sha256` covering every other file. The limit is 25MB; larger vaults
+receive `413 export_too_large`. Missing R2 objects are skipped and listed in the
+manifest instead of failing the whole export.
+
+Item export returns Markdown with front matter for text items; binary items keep
+using the blob download. Both export routes require `export:create` for Bearer
+tokens. A live vault export writes one `vault.export` activity.
 
 ## Data access
 
@@ -97,7 +124,9 @@ interface RequestContext {
 - R2 object I/O still uses `fetch`: the R2 API requires the `/` in an object key
   to be sent literally, and the SDK's path encoder would turn it into `%2F`.
 - Read paths prefer Drizzle; complex atomic writes keep using `plane.batch` to
-  preserve D1 batch semantics.
+  preserve D1 batch semantics. Collections use one batch for membership
+  replacement and one for deletion; export uses raw SQL because it is a snapshot
+  read across five tables.
 - `db.transaction()` is not used over the REST transport.
 
 ## Client contract
@@ -146,8 +175,8 @@ Agent (Bearer)
   the hash, and the plaintext is shown once.
 - A token is bound to the Cloudflare account and Vault it was created with; an
   Agent cannot switch them through parameters.
-- REST Bearer tokens expose only `vault:read` plus optional `capture:create`; MCP
-  is always read-only.
+- REST Bearer tokens expose `vault:read` plus optional `capture:create` and
+  `export:create`; MCP is always read-only.
 - Local `pnpm dev` has no Cloudflare Vite Plugin, so it uses an in-memory token
   store; production uses the `LOOMA_KV` binding from `cloudflare:workers`.
 - Revocation writes a `revokedAt` tombstone; KV is eventually consistent, so

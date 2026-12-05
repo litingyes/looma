@@ -23,8 +23,8 @@ Open **Settings → Agent access**:
 
 1. Enter a token name, for example `Cursor`.
 2. Choose a 7-day or 30-day lifetime.
-3. Tick **Allow capture** if the Agent should create notes/files; otherwise the token
-   only gets `vault:read`.
+3. Tick **Allow capture** if the Agent should create notes/files; tick **Allow export**
+   if it should download the vault ZIP. Otherwise the token only gets `vault:read`.
 4. Click **Create token**.
 
 The plaintext token is shown only once, in the form:
@@ -54,10 +54,13 @@ insufficient scope returns `403` with a `WWW-Authenticate` header.
 
 | Scope | Capabilities |
 |---|---|
-| `vault:read` | Read items, search, context, relations, and blobs; use MCP |
+| `vault:read` | Read items, search, context, relations, collections, and blobs; use MCP |
 | `capture:create` | Additionally allows `POST /api/v1/items` and `POST /api/v1/uploads` |
+| `export:create` | Additionally allows `GET /api/v1/export` and `GET /api/v1/items/{itemId}/export` |
 
-Agent tokens cannot write, delete, restore, archive, or manage tokens.
+Agent tokens cannot write, delete, restore, archive, manage collections, or manage
+tokens. Collection mutations are cookie-only. MCP itself never exports; export is a
+REST download.
 
 ## MCP endpoint
 
@@ -173,7 +176,8 @@ to 6000 tokens and allows up to 16000; its citations include `itemId`, `revision
 
 ## Limits and security
 
-- **Read-only**: MCP offers no create/update/delete/propose; use the Web UI to change data.
+- **Read-only**: MCP offers no create/update/delete/propose or export; use the REST API
+  or the Web UI for those operations.
 - **Fixed scope**: a token is bound to the Cloudflare account and Vault it was created
   in and cannot switch through parameters.
 - **Session-bound**: the token replays the browser session; once the session expires it

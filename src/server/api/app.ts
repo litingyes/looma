@@ -20,7 +20,12 @@ function agentViewer(identity: NonNullable<ApiEnv["Variables"]["agent"]>): Viewe
 }
 
 function requiredAgentScope(method: string, path: string): AgentScope | null {
-  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return "vault:read";
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+    if (path === "/api/v1/export" || /^\/api\/v1\/items\/[^/]+\/export$/.test(path)) {
+      return "export:create";
+    }
+    return "vault:read";
+  }
   if (method === "POST" && (path === "/api/v1/items" || path === "/api/v1/uploads")) {
     return "capture:create";
   }

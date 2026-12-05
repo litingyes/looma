@@ -28,6 +28,8 @@ import {
 } from "@/lib/api/generated/items/items";
 import { useI18n } from "@/lib/i18n/react";
 import { KindBadge } from "@/components/app-shell";
+import { CollectionPicker } from "@/components/collection-picker";
+import { downloadFile } from "@/lib/download";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -48,16 +50,29 @@ export const Route = createFileRoute("/_app/items/$itemId")({
 
 function ItemDetailPage() {
   const item = Route.useLoaderData();
-  const { viewer } = useRouteContext({ from: "/_app" });
+  const { viewer, collections } = useRouteContext({ from: "/_app" });
   const { t, relativeTime, shortDate } = useI18n();
   const content = item.content.replace(/^#\s+[^\n]*\n+/, "");
   const hasBlob = item.source.type === "file_upload" && !viewer.demo;
   const canEditContent = item.kind === "note" || (item.content.length > 0 && item.kind !== "image");
   const [editing, setEditing] = useState(false);
+  const [collectionPickerOpen, setCollectionPickerOpen] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [exportingItem, setExportingItem] = useState(false);
   const router = useRouter();
   const queryClient = useQueryClient();
   const restoreRevisionMutation = useRestoreItemRevision();
+
+  async function exportItem() {
+    setExportingItem(true);
+    try {
+      await downloadFile(`/api/v1/items/${item.id}/export`, "looma-item.md");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("item.exportFailed"));
+    } finally {
+      setExportingItem(false);
+    }
+  }
 
   async function restore(revisionId: string) {
     setRestoring(revisionId);
@@ -78,6 +93,7 @@ function ItemDetailPage() {
       <div className="flex items-center justify-between gap-3">
         <Link
           to="/library"
+          search={{}}
           className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" />
@@ -110,9 +126,19 @@ function ItemDetailPage() {
             <div className="flex flex-wrap items-center gap-2">
               <KindBadge kind={item.kind} />
               <span className="text-border">/</span>
-              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-                {item.collection ?? t("item.unsorted")}
-              </span>
+              {item.collectionId && item.collection ? (
+                <Link
+                  to="/library"
+                  search={{ collection: item.collectionId }}
+                  className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground hover:text-foreground"
+                >
+                  {item.collection}
+                </Link>
+              ) : (
+                <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
+                  {t("item.unsorted")}
+                </span>
+              )}
               {item.processingState === "failed" ? (
                 <Badge
                   variant="outline"
@@ -297,17 +323,20 @@ function ItemDetailPage() {
                 {t("item.downloadOriginal")}
               </a>
             ) : null}
+            {item.content ? (
+              <button
+                type="button"
+                disabled={exportingItem}
+                onClick={() => void exportItem()}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              >
+                <Download className="size-3.5" />
+                {exportingItem ? t("item.exporting") : t("item.export")}
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => toast.message(t("item.exportToast"))}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              <Download className="size-3.5" />
-              {t("item.export")}
-            </button>
-            <button
-              type="button"
-              onClick={() => toast.message(t("item.addToCollectionToast"))}
+              onClick={() => setCollectionPickerOpen(true)}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Tag className="size-3.5" />
@@ -326,7 +355,16 @@ function ItemDetailPage() {
       </div>
 
       {editing ? (
-        <EditDialog item={item} canEditContent={canEditContent} onClose={() => setEditing(false)} />
+        <EditDialog
+          item={item}
+          collections={collections}
+          canEditContent={canEditContent}
+          onClose={() => setEditing(false)}
+        />
+      ) : null}
+
+      {collectionPickerOpen ? (
+        <CollectionPicker item={item} onClose={() => setCollectionPickerOpen(false)} />
       ) : null}
     </div>
   );
@@ -334,10 +372,12 @@ function ItemDetailPage() {
 
 function EditDialog({
   item,
+  collections,
   canEditContent,
   onClose,
 }: {
   item: ItemDetail;
+  collections: Array<{ id: string; name: string }>;
   canEditContent: boolean;
   onClose: () => void;
 }) {
@@ -437,8 +477,14 @@ function EditDialog({
               value={collection}
               onChange={(event) => setCollection(event.target.value)}
               placeholder={t("item.collectionPlaceholder")}
+              list="item-collection-options"
               className="h-9 bg-background"
             />
+            <datalist id="item-collection-options">
+              {collections.map((option) => (
+                <option key={option.id} value={option.name} />
+              ))}
+            </datalist>
           </label>
         </div>
         <label className="mt-3 block space-y-1.5">
@@ -500,7 +546,11 @@ function ItemNotFound() {
     <div className="flex min-h-72 flex-col items-center justify-center text-center">
       <h1 className="text-lg font-semibold">{t("item.notFoundTitle")}</h1>
       <p className="mt-1 text-[12px] text-muted-foreground">{t("item.notFoundDescription")}</p>
-      <Link to="/library" className="mt-4 font-mono text-[11px] text-foreground hover:underline">
+      <Link
+        to="/library"
+        search={{}}
+        className="mt-4 font-mono text-[11px] text-foreground hover:underline"
+      >
         {t("item.backToLibrary")}
       </Link>
     </div>

@@ -13,6 +13,7 @@ const ctx: RequestContext = {
 
 let readToken = "";
 let captureToken = "";
+let exportToken = "";
 let readTokenId = "";
 let captureTokenId = "";
 
@@ -37,6 +38,13 @@ beforeEach(async () => {
   });
   captureToken = capture.token;
   captureTokenId = capture.record.id;
+
+  const exporter = await createAgentToken(ctx, {
+    name: "Export agent",
+    scopes: ["vault:read", "export:create"],
+    expiresInDays: 7,
+  });
+  exportToken = exporter.token;
 
   const { getAgentTokenStore } = await import("../src/server/agent/store.ts");
   const store = await getAgentTokenStore();
@@ -100,6 +108,43 @@ test("capture agent can create a note", async () => {
     revisions: Array<{ author: string }>;
   };
   assert.equal(item.revisions[0]?.author, "Capture agent");
+});
+
+test("export scope gates vault and item exports", async () => {
+  const denied = await apiApp.request("/api/v1/export", { headers: bearer(readToken) });
+  assert.equal(denied.status, 403);
+  const deniedBody = (await denied.json()) as { error: { code: string } };
+  assert.equal(deniedBody.error.code, "insufficient_scope");
+  assert.match(denied.headers.get("www-authenticate") ?? "", /export:create/);
+
+  const vault = await apiApp.request("/api/v1/export", { headers: bearer(exportToken) });
+  assert.equal(vault.status, 200);
+  assert.match(vault.headers.get("content-type") ?? "", /application\/zip/);
+
+  const item = await apiApp.request("/api/v1/items/itm_01/export", {
+    headers: bearer(exportToken),
+  });
+  assert.equal(item.status, 200);
+  assert.match(item.headers.get("content-type") ?? "", /text\/markdown/);
+});
+
+test("agents can read collections but cannot mutate them", async () => {
+  const list = await apiApp.request("/api/v1/collections", { headers: bearer(readToken) });
+  assert.equal(list.status, 200);
+  const collections = (await list.json()) as Array<{ id: string; itemCount: number }>;
+  assert.ok(collections.length > 0);
+  assert.ok(collections.every((collection) => Number.isInteger(collection.itemCount)));
+
+  const create = await apiApp.request("/api/v1/collections", {
+    method: "POST",
+    headers: { ...bearer(captureToken), "content-type": "application/json" },
+    body: JSON.stringify({ name: "Agent collection" }),
+  });
+  assert.equal(create.status, 403);
+  assert.equal(
+    ((await create.json()) as { error: { code: string } }).error.code,
+    "agent_write_not_supported",
+  );
 });
 
 test("agent writes outside capture are rejected", async () => {

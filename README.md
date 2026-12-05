@@ -132,7 +132,9 @@ pnpm api:generate
 
 `/api/openapi.json` serves the same document at runtime. Browsers use the Better
 Auth session cookie; agents use a `looma_agent_...` Bearer token created in
-Settings. The read-only MCP endpoint lives at `/mcp`. See `docs/mcp.md`.
+Settings. Agent tokens can be granted `capture:create` and `export:create` on top
+of mandatory `vault:read`; collection mutations stay cookie-only. The read-only
+MCP endpoint lives at `/mcp`. See `docs/mcp.md`.
 
 ## Cloudflare OAuth client
 
@@ -182,7 +184,9 @@ Worker. `pnpm deploy` runs `pnpm build` first, so always deploy through it.
 - D1 schema with FTS5 and immutable revisions
 - Live D1/R2 OAuth data plane
 - Typed `/api/v1` contract and Orval generated client
-- Bearer agent tokens with `vault:read` / optional `capture:create`
+- Real collections: sidebar counts, Library filter, create/rename/delete, item membership
+- Item Markdown export and a 25MB vault ZIP with manifest, JSONL data, blobs and checksums
+- Bearer agent tokens with `vault:read` / optional `capture:create` / `export:create`
 - Read-only `/mcp` server with five tools and citations
 - Drizzle schema, official Cloudflare SDK and D1 adapter
 - Public docs site with build-time static prerendering

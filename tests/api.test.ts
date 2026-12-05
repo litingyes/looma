@@ -80,6 +80,26 @@ test("openapi document exposes every operation", async () => {
   assert.ok(document.paths["/api/v1/items/{itemId}/relations"]);
   assert.ok(document.paths["/api/v1/items"]);
   assert.ok(document.paths["/api/v1/items/{itemId}"]);
+  assert.ok(document.paths["/api/v1/collections"]);
+  assert.ok(document.paths["/api/v1/collections/{collectionId}"]);
+  assert.ok(document.paths["/api/v1/export"]);
+  assert.ok(document.paths["/api/v1/items/{itemId}/export"]);
   assert.equal(document.paths["/api/v1/items"].get?.operationId, "listItems");
   assert.equal(document.paths["/api/v1/items"].post?.operationId, "captureNote");
+  assert.equal(document.paths["/api/v1/export"].get?.operationId, "exportVault");
+});
+
+test("web capture routes are removed", async () => {
+  const capture = await apiApp.request("/api/v1/captures", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url: "https://example.com" }),
+  });
+  assert.equal(capture.status, 404);
+
+  const retry = await apiApp.request("/api/v1/jobs/job_01/retry", { method: "POST" });
+  assert.equal(retry.status, 404);
+
+  const cancel = await apiApp.request("/api/v1/jobs/job_01/cancel", { method: "POST" });
+  assert.equal(cancel.status, 404);
 });

@@ -1,6 +1,6 @@
 import { Link, Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { getViewer, getWorkspaceStatus } from "@/server/functions";
+import { getViewer, getWorkspaceStatus, listCollections } from "@/server/functions";
 import { useI18n } from "@/lib/i18n/react";
 
 export const Route = createFileRoute("/_app")({
@@ -11,16 +11,17 @@ export const Route = createFileRoute("/_app")({
     if (!workspace.demo && !workspace.connected) {
       throw redirect({ to: "/setup/cloudflare" });
     }
-    return { viewer };
+    const collections = await listCollections();
+    return { viewer, collections };
   },
   component: AppLayout,
   errorComponent: AppError,
 });
 
 function AppLayout() {
-  const { viewer } = Route.useRouteContext();
+  const { viewer, collections } = Route.useRouteContext();
   return (
-    <AppShell viewer={viewer}>
+    <AppShell viewer={viewer} collections={collections}>
       <Outlet />
     </AppShell>
   );
