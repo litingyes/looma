@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
 import { redirect } from "@tanstack/react-router";
-import { getRequest } from "@tanstack/react-start/server";
 import type {
   AgentAccessSummary,
   AgentScope,
@@ -14,6 +13,7 @@ import type {
 } from "@/lib/types";
 import { serverRequestContext } from "./context";
 import { ApiError } from "./errors";
+import { assertSameOrigin } from "./origin";
 import {
   createAgentToken as createAgentTokenService,
   listAgentTokens as listAgentTokensService,
@@ -29,17 +29,6 @@ import {
 import { listCollections as listCollectionsService } from "./services/collections";
 import { getViewer as getViewerService } from "./session";
 import { getWorkspaceStatus as getWorkspaceStatusService } from "./workspace";
-
-function assertSameOrigin() {
-  const request = getRequest();
-  const origin = request.headers.get("origin");
-  if (!origin) return;
-
-  const allowed = new Set([new URL(request.url).origin, process.env.APP_ORIGIN].filter(Boolean));
-  if (!allowed.has(origin)) {
-    throw new ApiError(403, "origin_not_allowed", "Origin is not allowed.");
-  }
-}
 
 async function withUiAuth<T>(run: () => Promise<T>): Promise<T> {
   try {

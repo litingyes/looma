@@ -74,6 +74,31 @@ interface RequestContext {
 - Cloudflare OAuth token refresh can write back the Better Auth cookie on both
   entry points.
 
+## Workspace readiness
+
+Sign-in lands on `/setup/cloudflare`, which is a gate rather than a plain form:
+
+- `getWorkspaceSetup` (GET) performs read-only checks against the selected
+  account: OAuth token, account, D1 `looma-db`, the baseline schema, R2
+  `looma-blobs`, and the `vault_default` row. The result renders as a progress
+  card with `ready`, `action_required`, `blocked` and `pending` steps.
+- `provisionWorkspaceStep` (POST) performs exactly one fixed write per call:
+  create the D1 database, apply `migrations/0001_data.sql`, create the R2
+  bucket, or initialize the vault. It requires `consent: true` from the
+  authorization panel, rejects pinned-database creation, and is idempotent, so
+  a retry adopts an existing resource instead of duplicating it.
+- `finalizeWorkspace` (POST) re-checks and records `readyAt` when everything is
+  ready. The encrypted `looma_cf` cookie now carries `databaseId`,
+  `bucketName` and `readyAt` in addition to the account and vault.
+- The app gate checks `readyAt` plus a resolved database id (from the cookie or
+  `D1_DATABASE_ID`) on every navigation. It does not call Cloudflare, so the
+  gate stays cheap; a stale workspace errors into the setup page.
+- The schema step sends the bundled `migrations/0001_data.sql` (`?raw`) through
+  one D1 query. D1 executes semicolon-separated statements as a batch, and every
+  baseline statement is `IF NOT EXISTS`, so re-running is safe.
+- `LOOMA_KV` is deployment-level; the setup card reports it as optional and
+  never tries to create it.
+
 ## Data
 
 - D1 tables: `vaults`, `sources`, `items`, `revisions`, `blobs`, `relations`,

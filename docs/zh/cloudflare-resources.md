@@ -43,6 +43,28 @@ Dashboard 里看到 `AGENT_KV` 和 `looma-*` 混在一起，现在不再保留�
 代码里的 `KvAgentTokenStore`、`agent:` key 前缀和 `looma_agent_` token 前缀保持
 不变；它们表达用途，不是 Cloudflare 资源名。
 
+## 登录后的自动初始化
+
+Cloudflare 登录后，`/setup/cloudflare` 是一个就绪门禁，按顺序检查：
+
+1. OAuth token 与账号访问；
+2. D1 数据库 `looma-db`（或 `D1_DATABASE_ID` pin 的数据库）；
+3. `migrations/0001_data.sql` 定义的 Looma schema；
+4. R2 存储桶 `looma-blobs`（或 `R2_BUCKET_NAME`）；
+5. 默认 `vault_default` 行。
+
+所有检查都是只读的。缺失项会变成进度卡片上的待处理动作；只有用户勾选页面内的
+授权确认后，Looma 才会用上面固定的名称调用 Cloudflare API 创建/初始化资源。
+它不会删除任何资源，并在每一步后重新检查；全部 blocking 步骤就绪后才进入工作区。
+
+`D1_DATABASE_ID` 是 pin：设置后 Looma 只校验该数据库，绝不会另建一个；如果 pin 的
+数据库不存在，setup 页会报配置错误。`R2_BUCKET_NAME` 决定 bucket 名称，
+`CLOUDFLARE_ACCOUNT_ID` 必须与所选账号一致。
+
+解析出的 ID 存在加密的 `looma_cf` cookie 中，env 值仍然优先。KV namespace 不走
+这条路径（OAuth client 没有申请 KV scope），仍是部署时 binding，setup 页只把它作为
+可选检查展示。
+
 ## 创建
 
 ```bash

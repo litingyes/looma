@@ -53,8 +53,9 @@ export async function getWorkspace(ctx: RequestContext): Promise<Workspace> {
 export async function getWorkspaceStatus(ctx: RequestContext) {
   if (process.env.DEMO_MODE === "1") return { demo: true, connected: true };
   const selection = await readSelection(ctx);
+  const databaseId = process.env.D1_DATABASE_ID || selection?.databaseId;
   return {
     demo: false,
-    connected: Boolean(selection && process.env.D1_DATABASE_ID),
+    connected: Boolean(selection?.readyAt && databaseId),
   };
 }

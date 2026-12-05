@@ -2,9 +2,11 @@ import { setCookie } from "@tanstack/react-start/server";
 import { APIError } from "cloudflare/error";
 import { BaseAccounts } from "cloudflare/resources/accounts/accounts";
 import { BaseDatabase } from "cloudflare/resources/d1/database/database";
+import { BaseBuckets } from "cloudflare/resources/r2/buckets/buckets";
 import { createClient } from "cloudflare/tree-shakable";
 import { createAuth } from "./auth";
 import { readCookie, type RequestContext } from "./context";
+import { ApiError } from "./errors";
 
 const API_BASE = "https://api.cloudflare.com/client/v4";
 const SELECTION_COOKIE = "looma_cf";
@@ -13,6 +15,12 @@ export interface CloudflareSelection {
   cloudflareAccountId: string;
   accountName?: string;
   vaultId: string;
+  /** D1 database resolved by the setup page (or pinned through the env). */
+  databaseId?: string;
+  /** R2 bucket resolved by the setup page (or pinned through the env). */
+  bucketName?: string;
+  /** Set once every blocking setup step is ready. */
+  readyAt?: number;
 }
 
 export interface CloudflareAccount {
@@ -118,8 +126,18 @@ function createCloudflareClient(token: string) {
     maxRetries: 0,
     logLevel: "off",
     timeout: 30_000,
-    resources: [BaseDatabase, BaseAccounts],
+    resources: [BaseDatabase, BaseAccounts, BaseBuckets],
   });
+}
+
+export class CloudflareApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "CloudflareApiError";
+  }
 }
 
 function cloudflareError(error: unknown): Error {
@@ -127,16 +145,28 @@ function cloudflareError(error: unknown): Error {
     return error instanceof Error ? error : new Error("Cloudflare API request failed");
   }
 
+  const status = error.status ?? undefined;
   const messages = error.errors.map((item) => item.message).filter(Boolean);
-  if (messages.length > 0) return new Error(messages.join("; "));
+  if (messages.length > 0) return new CloudflareApiError(messages.join("; "), status);
 
   const payload = error.error as { message?: unknown } | undefined;
   if (typeof payload?.message === "string" && payload.message) {
-    return new Error(payload.message);
+    return new CloudflareApiError(payload.message, status);
   }
 
-  if (error.status == null) return new Error(error.message);
-  return new Error(`Cloudflare API ${error.status}`);
+  if (status == null) return new CloudflareApiError(error.message);
+  return new CloudflareApiError(`Cloudflare API ${status}`, status);
+}
+
+export function isCloudflareConflict(error: unknown) {
+  return (
+    error instanceof CloudflareApiError &&
+    (error.status === 409 || /already exists/i.test(error.message))
+  );
+}
+
+function isSdkNotFound(error: unknown) {
+  return error instanceof APIError && error.status === 404;
 }
 
 export async function listCloudflareAccounts(token: string): Promise<CloudflareAccount[]> {
@@ -149,6 +179,82 @@ export async function listCloudflareAccounts(token: string): Promise<CloudflareA
     return page.result.map((account) => ({ id: account.id, name: account.name }));
   } catch (error) {
     throw cloudflareError(error);
+  }
+}
+
+export interface CloudflareDatabase {
+  id: string;
+  name: string;
+}
+
+/**
+ * Account-scoped administration used by the setup page. It never exposes a
+ * token to the browser and never deletes resources.
+ */
+export class CloudflareAccountAdmin {
+  private readonly client: ReturnType<typeof createCloudflareClient>;
+
+  constructor(
+    token: string,
+    readonly accountId: string,
+  ) {
+    this.client = createCloudflareClient(token);
+  }
+
+  async listDatabases(name: string): Promise<CloudflareDatabase[]> {
+    try {
+      const page = await this.client.d1.database.list({
+        account_id: this.accountId,
+        name,
+        per_page: 50,
+      });
+      return page.result.flatMap((database) =>
+        database.uuid ? [{ id: database.uuid, name: database.name ?? "" }] : [],
+      );
+    } catch (error) {
+      throw cloudflareError(error);
+    }
+  }
+
+  async getDatabase(id: string): Promise<CloudflareDatabase | null> {
+    try {
+      const database = await this.client.d1.database.get(id, { account_id: this.accountId });
+      return { id: database.uuid ?? id, name: database.name ?? "" };
+    } catch (error) {
+      if (isSdkNotFound(error)) return null;
+      throw cloudflareError(error);
+    }
+  }
+
+  async createDatabase(name: string): Promise<CloudflareDatabase> {
+    try {
+      const database = await this.client.d1.database.create({
+        account_id: this.accountId,
+        name,
+      });
+      if (!database.uuid) throw new Error("Cloudflare did not return a database id.");
+      return { id: database.uuid, name: database.name ?? name };
+    } catch (error) {
+      throw cloudflareError(error);
+    }
+  }
+
+  async getBucket(name: string): Promise<boolean> {
+    try {
+      await this.client.r2.buckets.get(name, { account_id: this.accountId });
+      return true;
+    } catch (error) {
+      if (isSdkNotFound(error)) return false;
+      throw cloudflareError(error);
+    }
+  }
+
+  async createBucket(name: string): Promise<void> {
+    try {
+      await this.client.r2.buckets.create({ account_id: this.accountId, name });
+    } catch (error) {
+      throw cloudflareError(error);
+    }
   }
 }
 
@@ -254,31 +360,19 @@ export async function getDataPlane(ctx: RequestContext): Promise<CloudflareDataP
     );
   }
 
-  const databaseId = envValue("D1_DATABASE_ID");
-  if (!databaseId) throw new Error("D1_DATABASE_ID is not configured.");
+  const databaseId = envValue("D1_DATABASE_ID") || selection.databaseId;
+  if (!databaseId) {
+    throw new ApiError(
+      409,
+      "workspace_not_ready",
+      "The workspace has no D1 database yet. Open /setup/cloudflare to finish setup.",
+    );
+  }
 
   return new CloudflareDataPlane(
     token,
     selection.cloudflareAccountId,
     databaseId,
-    envValue("R2_BUCKET_NAME", "looma-blobs"),
-  );
-}
-
-export async function prepareDataPlane(
-  ctx: RequestContext,
-  accountId: string,
-): Promise<CloudflareDataPlane> {
-  const token = await getCloudflareAccessToken(ctx);
-  if (!token) throw new Error("No Cloudflare access token. Complete OAuth login first.");
-
-  const databaseId = envValue("D1_DATABASE_ID");
-  if (!databaseId) throw new Error("D1_DATABASE_ID is not configured.");
-
-  return new CloudflareDataPlane(
-    token,
-    accountId,
-    databaseId,
-    envValue("R2_BUCKET_NAME", "looma-blobs"),
+    envValue("R2_BUCKET_NAME") || selection.bucketName || "looma-blobs",
   );
 }

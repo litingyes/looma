@@ -134,3 +134,47 @@ export interface VaultStats {
   failed: number;
   lastUpdatedAt: number;
 }
+
+export type SetupStepId =
+  | "connection"
+  | "account"
+  | "database"
+  | "schema"
+  | "bucket"
+  | "vault"
+  | "agentStore";
+
+export type SetupStepStatus = "ready" | "action_required" | "blocked" | "pending";
+
+export type SetupAction = "create-database" | "apply-schema" | "create-bucket" | "initialize-vault";
+
+export interface SetupStep {
+  id: SetupStepId;
+  status: SetupStepStatus;
+  blocking: boolean;
+  action?: SetupAction;
+  resource?: string;
+  message?: string;
+}
+
+export interface WorkspaceReadiness {
+  ready: boolean;
+  progress: { ready: number; total: number };
+  steps: SetupStep[];
+}
+
+export interface SetupAccount {
+  id: string;
+  name: string;
+}
+
+export interface WorkspaceSetup {
+  demo: boolean;
+  configured: boolean;
+  viewer: Viewer | null;
+  account: SetupAccount | null;
+  accounts: SetupAccount[];
+  selectionReady: boolean;
+  readiness: WorkspaceReadiness | null;
+  error?: string;
+}

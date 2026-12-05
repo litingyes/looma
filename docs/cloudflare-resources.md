@@ -48,6 +48,33 @@ name would duplicate that. `looma-kv` is symmetric with `looma-db` /
 `KvAgentTokenStore`, the `agent:` key prefix and the `looma_agent_` token prefix
 in the code stay unchanged; they express purpose, not Cloudflare resource names.
 
+## Automatic setup from the sign-in page
+
+After Cloudflare sign-in, `/setup/cloudflare` is a readiness gate. It checks,
+in order:
+
+1. the OAuth token and account access;
+2. the D1 database `looma-db` (or the one pinned by `D1_DATABASE_ID`);
+3. the Looma schema from `migrations/0001_data.sql`;
+4. the R2 bucket `looma-blobs` (or `R2_BUCKET_NAME`);
+5. the default `vault_default` row.
+
+Each check is read-only. A missing resource becomes an action item on the
+progress card. Looma creates or initializes resources only after the user checks
+the in-app authorization box; it then calls the Cloudflare API with the fixed
+names above, never deletes anything, and re-checks after every step. The
+workspace opens only when all blocking steps are ready.
+
+`D1_DATABASE_ID` is a pin: when it is set, Looma verifies that database and
+never creates another one. If the pinned database is missing, setup reports a
+configuration error. `R2_BUCKET_NAME` selects the bucket name, and
+`CLOUDFLARE_ACCOUNT_ID` must match the selected account.
+
+Resolved IDs are stored in the encrypted `looma_cf` cookie; environment values
+still win. The KV namespace is not created this way (the OAuth client does not
+request KV scopes); it stays a deploy-time binding and the setup page shows it
+as an optional check.
+
 ## Create
 
 ```bash

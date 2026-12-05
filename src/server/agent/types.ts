@@ -5,6 +5,8 @@ export interface AgentSelection {
   cloudflareAccountId: string;
   accountName?: string;
   vaultId: string;
+  databaseId?: string;
+  bucketName?: string;
 }
 
 export interface StoredAgentToken {

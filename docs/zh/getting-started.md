@@ -37,20 +37,19 @@ Search、Item Detail、Capture 和 Settings。文件上传仍需要 live D1/R2�
 ## Live 模式
 
 1. 在 Cloudflare 创建 OAuth client，参考 [Cloudflare OAuth](/zh/docs/cloudflare-oauth)。
-2. 创建 D1 和 R2：
+2. 把 client 凭证和 `BETTER_AUTH_SECRET` 写进 `.env.local`，重启 `pnpm dev`。
+3. 打开 `/login`，完成 Cloudflare 授权。
+4. 进入页面前，setup 页会检查账号资源：D1 数据库 `looma-db`、它的 schema、
+   R2 存储桶 `looma-blobs` 和默认 `vault_default`。缺失项会以进度卡片上的
+   待处理步骤出现。
+5. 勾选授权后，Looma 才会创建并初始化这些资源。它只使用上面固定的名称，
+   不会删除任何资源，并在每一步后重新检查，直到工作区就绪。
+6. 如果你希望自己管理资源，可以用 `wrangler` 创建并 pin `D1_DATABASE_ID` /
+   `R2_BUCKET_NAME`；setup 页只做校验，不创建。
 
-```bash
-pnpm wrangler d1 create looma-db
-pnpm wrangler r2 bucket create looma-blobs
-pnpm db:migrate:remote
-```
-
-Agent token 需要的 KV namespace 是 `looma-kv`；资源命名、binding 和创建命令见
-[Cloudflare resources](/zh/docs/cloudflare-resources)。
-
-3. 把 `CLOUDFLARE_ACCOUNT_ID`、`D1_DATABASE_ID`、`R2_BUCKET_NAME` 和 OAuth secret
-   写入 `.env.local`。
-4. 重启 `pnpm dev`，访问 `/login`，完成 Cloudflare 授权。
+Agent token 需要的 KV namespace `looma-kv` 是部署时 binding，会作为可选检查展示，
+不会通过 OAuth 创建。资源命名和创建命令见
+[Cloudflare 资源](/zh/docs/cloudflare-resources)。
 
 ## 采集、整理、导出
 

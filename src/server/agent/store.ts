@@ -95,6 +95,15 @@ export async function getAgentTokenStore(): Promise<AgentTokenStore | null> {
   return storePromise;
 }
 
+export type AgentStoreKind = "kv" | "memory" | "none";
+
+/** Read-only probe used by the setup page; it does not create a store. */
+export async function getAgentStoreKind(): Promise<AgentStoreKind> {
+  if (process.env.DEMO_MODE === "1" || !isWorkersRuntime()) return "memory";
+  const env = await getWorkersEnv();
+  return env?.LOOMA_KV ? "kv" : "none";
+}
+
 export function resetAgentTokenStore() {
   memoryStore.clear();
   storePromise = null;

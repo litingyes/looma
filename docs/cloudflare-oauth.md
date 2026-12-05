@@ -69,6 +69,13 @@ a scope this client is allowed to request, `user-details.read` in particular:
 > notation used by Wrangler login — do not enter them into the OAuth client;
 > the Cloudflare OAuth client API explicitly rejects colon-separated scopes.
 
+The setup page uses `d1.write` and `workers-r2.write` to create `looma-db` and
+`looma-blobs` after the user checks the in-app authorization box. It never
+creates or deletes resources without that confirmation. When `D1_DATABASE_ID`
+pins an existing database, it verifies instead of creating one; the schema, R2
+bucket and vault are still checked and may be initialized after confirmation.
+KV has no requested scope: `looma-kv` stays a deploy-time binding.
+
 ## Troubleshooting
 
 ### `state_mismatch` after returning from Cloudflare

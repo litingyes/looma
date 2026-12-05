@@ -75,6 +75,8 @@ function selectionFrom(value: CloudflareSelection): AgentSelection {
     cloudflareAccountId: value.cloudflareAccountId,
     accountName: value.accountName,
     vaultId: value.vaultId,
+    databaseId: value.databaseId,
+    bucketName: value.bucketName,
   };
 }
 
@@ -237,6 +239,8 @@ export async function authenticateAgent(
     cloudflareAccountId: record.selection.cloudflareAccountId,
     accountName: record.selection.accountName,
     vaultId: record.selection.vaultId,
+    databaseId: record.selection.databaseId,
+    bucketName: record.selection.bucketName,
   });
 
   const cookieSink: string[] = [];

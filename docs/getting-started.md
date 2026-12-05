@@ -38,21 +38,24 @@ need live D1/R2.
 ## Live mode
 
 1. Create an OAuth client in Cloudflare; see [Cloudflare OAuth](/docs/cloudflare-oauth).
-2. Create D1 and R2:
+2. Put the client credentials and `BETTER_AUTH_SECRET` in `.env.local`, then
+   restart `pnpm dev`.
+3. Open `/login` and complete the Cloudflare authorization.
+4. The setup page checks your account before entering. It looks for the D1
+   database `looma-db`, its schema, the R2 bucket `looma-blobs` and the
+   `vault_default` row. Missing resources appear as action items on a progress
+   card.
+5. Check the authorization box to let Looma create and initialize those
+   resources. It only uses the fixed names above, never deletes anything, and
+   re-checks every step until the workspace is ready.
+6. If you prefer to manage resources yourself, create them with `wrangler` and
+   pin `D1_DATABASE_ID` / `R2_BUCKET_NAME`; the setup page then verifies instead
+   of creating.
 
-```bash
-pnpm wrangler d1 create looma-db
-pnpm wrangler r2 bucket create looma-blobs
-pnpm db:migrate:remote
-```
-
-The KV namespace that agent tokens need is `looma-kv`; see
-[Cloudflare resources](/docs/cloudflare-resources) for resource naming, bindings
-and create commands.
-
-3. Write `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, `R2_BUCKET_NAME` and the
-   OAuth secret into `.env.local`.
-4. Restart `pnpm dev`, open `/login` and complete the Cloudflare authorization.
+The KV namespace `looma-kv` is a deploy-time binding for agent tokens; it is
+reported as an optional check and is never created through OAuth. Resource
+naming and create commands are in
+[Cloudflare resources](/docs/cloudflare-resources).
 
 ## Capture, organize, export
 

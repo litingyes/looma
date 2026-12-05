@@ -68,6 +68,28 @@ interface RequestContext {
 - Hono 用 `honoRequestContext(c)`，set-cookie 走 `c.header(..., { append: true })`。
 - Cloudflare OAuth token refresh 在两种入口都能写回 Better Auth cookie。
 
+## 工作区就绪检查
+
+登录后会落到 `/setup/cloudflare`，它是一个门禁而不是普通表单：
+
+- `getWorkspaceSetup`（GET）对所选账号做只读检查：OAuth token、账号、D1
+  `looma-db`、基线 schema、R2 `looma-blobs` 和 `vault_default` 行。结果渲染成
+  进度卡片，步骤状态为 `ready`、`action_required`、`blocked` 或 `pending`。
+- `provisionWorkspaceStep`（POST）每次只执行一个固定写入：创建 D1、应用
+  `migrations/0001_data.sql`、创建 R2 bucket，或初始化 vault。它要求授权面板
+  提交 `consent: true`，拒绝在 `D1_DATABASE_ID` pin 的情况下创建数据库，并且
+  幂等：重试会采用已有资源而不是重复创建。
+- `finalizeWorkspace`（POST）重新检查，全部就绪时写入 `readyAt`。加密的
+  `looma_cf` cookie 现在除了账号和 vault，还携带 `databaseId`、`bucketName`
+  和 `readyAt`。
+- app 门禁在每次导航时只检查 `readyAt` 与已解析的 database id（cookie 或
+  `D1_DATABASE_ID`），不调用 Cloudflare，因此开销很低；资源失效时由页面错误
+  引导回 setup。
+- schema 步骤把打包进 Worker 的 `migrations/0001_data.sql`（`?raw`）通过一次
+  D1 query 发送。D1 会把分号分隔的多条语句按 batch 执行，且基线全部是
+  `IF NOT EXISTS`，所以可以安全重放。
+- `LOOMA_KV` 是部署级绑定；setup 卡片把它标为可选，绝不会尝试创建。
+
 ## 数据
 
 - D1 表：`vaults`、`sources`、`items`、`revisions`、`blobs`、`relations`、

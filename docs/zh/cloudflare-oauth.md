@@ -62,6 +62,12 @@ scope，尤其是 `user-details.read`：
 > Wrangler 登录用的 `account:read`、`user:read` 是 CLI 的冒号格式，不要填进 OAuth client；
 > Cloudflare OAuth client API 明确不接受冒号分隔的 scope。
 
+setup 页使用 `d1.write` 和 `workers-r2.write`，在用户勾选页面内授权确认后创建
+`looma-db` 和 `looma-blobs`。没有该确认时，它不会创建或删除任何资源。当
+`D1_DATABASE_ID` pin 了已有数据库时，它只校验、不另建；schema、R2 bucket 和
+vault 仍会检查，并可能在确认后初始化。KV 没有申请 scope：`looma-kv` 仍然是
+部署时 binding。
+
 ## 故障排查
 
 ### 从 Cloudflare 返回后出现 `state_mismatch`

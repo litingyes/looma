@@ -89,7 +89,23 @@ See [docs/architecture.md](/docs/architecture) and the [docs site](/docs) for de
 
 ## Live data plane
 
-Create D1/R2 and apply the baseline migration:
+Set the OAuth client credentials in `.env.local`, restart `pnpm dev`, and sign
+in with Cloudflare. The first visit to `/setup/cloudflare` is a readiness gate:
+
+1. Looma checks the selected account for the D1 database `looma-db`, its
+   schema, the R2 bucket `looma-blobs`, and the `vault_default` row.
+2. Missing resources appear on a progress card. Nothing is written to the
+   account until you check the authorization box and confirm.
+3. After authorization Looma creates the fixed resources, applies the baseline
+   schema from `migrations/0001_data.sql`, and initializes the default vault.
+4. The workspace opens only when every blocking step is ready.
+
+Resolved IDs live in the encrypted `looma_cf` cookie; the OAuth token never
+reaches the browser. `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID` and
+`R2_BUCKET_NAME` remain optional pins: when `D1_DATABASE_ID` is set, the setup
+page verifies that database and never creates another one.
+
+Prefer to create the resources yourself? The equivalent manual path is:
 
 ```bash
 pnpm exec wrangler d1 create looma-db
@@ -97,20 +113,9 @@ pnpm exec wrangler r2 bucket create looma-blobs
 pnpm db:migrate:remote
 ```
 
-Resource names, bindings and the KV setup follow
-[Cloudflare resources](/docs/cloudflare-resources).
-
-Then set in `.env.local`:
-
-```bash
-CLOUDFLARE_ACCOUNT_ID=<account id>
-D1_DATABASE_ID=<database id>
-R2_BUCKET_NAME=looma-blobs
-```
-
-Restart `pnpm dev`, sign in with Cloudflare, and open `/setup/cloudflare` to select
-an account. The encrypted `looma_cf` cookie stores the selection; the OAuth token
-never reaches the browser.
+Then pin the IDs in `.env.local`. The KV namespace `looma-kv` is a deploy-time
+binding and is not created through OAuth; the setup page reports it as an
+optional step. See [Cloudflare resources](/docs/cloudflare-resources).
 
 ## Database
 
@@ -183,6 +188,7 @@ Worker. `pnpm deploy` runs `pnpm build` first, so always deploy through it.
 - Demo workspace with Inbox / Library / Search / Item Detail / Settings
 - D1 schema with FTS5 and immutable revisions
 - Live D1/R2 OAuth data plane
+- Post-login workspace readiness gate with authorized D1/R2 provisioning
 - Typed `/api/v1` contract and Orval generated client
 - Real collections: sidebar counts, Library filter, create/rename/delete, item membership
 - Item Markdown export and a 25MB vault ZIP with manifest, JSONL data, blobs and checksums
