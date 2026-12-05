@@ -5,6 +5,8 @@ import { getViewer } from "@/server/functions";
 import { getCloudflareConnection, selectCloudflareAccount } from "@/server/cloudflare-functions";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LocaleToggle } from "@/components/locale-toggle";
+import { useI18n } from "@/lib/i18n/react";
 
 export const Route = createFileRoute("/setup/cloudflare")({
   beforeLoad: async () => {
@@ -20,6 +22,7 @@ function SetupCloudflare() {
   const { viewer } = Route.useRouteContext();
   const connection = Route.useLoaderData();
   const navigate = useNavigate();
+  const { t } = useI18n();
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-12">
@@ -30,25 +33,25 @@ function SetupCloudflare() {
         <div>
           <div className="text-[16px] font-semibold tracking-tight">looma</div>
           <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            connect cloudflare
+            {t("brand.tagline")}
           </div>
         </div>
+        <LocaleToggle className="ml-auto" />
       </div>
 
       <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-        Step 2 of 2
+        {t("setup.eyebrow")}
       </div>
-      <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">确认你的数据空间</h1>
+      <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">{t("setup.title")}</h1>
       <p className="mt-2 max-w-xl text-[13px] leading-6 text-muted-foreground">
-        登录成功。Looma 现在会用你的 Cloudflare OAuth token 访问你账号里的 D1 / R2。
-        选择账号并确认资源后，就可以开始采集。
+        {t("setup.description")}
       </p>
 
       <Card className="mt-8 rounded-md shadow-none">
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-[13px]">
             <Cloud className="size-4 text-muted-foreground" />
-            Identity
+            {t("setup.identity")}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -65,39 +68,35 @@ function SetupCloudflare() {
           <div className="grid gap-2 sm:grid-cols-3">
             <Resource
               icon={Database}
-              label="D1 database"
+              label={t("setup.d1")}
               value={
                 connection.configured
                   ? connection.d1Configured
-                    ? "configured"
-                    : "missing"
-                  : "demo"
+                    ? t("setup.configured")
+                    : t("setup.missing")
+                  : t("setup.demo")
               }
             />
-            <Resource icon={HardDrive} label="R2 bucket" value={connection.r2Bucket} />
-            <Resource icon={ShieldCheck} label="Auth" value="stateless" />
+            <Resource icon={HardDrive} label={t("setup.r2")} value={connection.r2Bucket} />
+            <Resource icon={ShieldCheck} label={t("setup.auth")} value={t("setup.stateless")} />
           </div>
 
           {connection.configured && !connection.dataConfigured ? (
             <p className="rounded-md border border-amber-500/25 bg-amber-500/[0.04] p-3 text-[11px] leading-5 text-amber-800 dark:text-amber-300">
-              还没有配置{" "}
-              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
-                D1_DATABASE_ID
-              </code>
-              。 先创建 D1 并运行{" "}
+              {t("setup.missingD1Prefix")}{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
                 wrangler d1 migrations apply looma-db --remote
-              </code>
-              ， 再把 database id 写进{" "}
+              </code>{" "}
+              {t("setup.missingD1Middle")}{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">.env.local</code>
-              。
+              {t("setup.missingD1Suffix")}
             </p>
           ) : null}
 
           {connection.configured ? (
             <div className="space-y-2">
               <div className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
-                Cloudflare accounts
+                {t("setup.accounts")}
               </div>
               {connection.error ? (
                 <p className="rounded-md border border-destructive/25 bg-destructive/[0.03] p-2 text-[11px] text-destructive">
@@ -105,9 +104,7 @@ function SetupCloudflare() {
                 </p>
               ) : null}
               {connection.accounts.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground">
-                  没有读到账号。确认 OAuth scope 含 account-settings.read。
-                </p>
+                <p className="text-[11px] text-muted-foreground">{t("setup.noAccounts")}</p>
               ) : (
                 connection.accounts.map((account) => (
                   <button
@@ -119,10 +116,12 @@ function SetupCloudflare() {
                         await selectCloudflareAccount({
                           data: { accountId: account.id, accountName: account.name },
                         });
-                        toast.success(`已连接 ${account.name}`);
+                        toast.success(t("setup.connected", { name: account.name }));
                         await navigate({ to: "/inbox" });
                       } catch (error) {
-                        toast.error(error instanceof Error ? error.message : "连接失败");
+                        toast.error(
+                          error instanceof Error ? error.message : t("setup.connectionFailed"),
+                        );
                       }
                     }}
                     className="flex w-full items-center justify-between rounded-md border bg-card px-3 py-2 text-left transition-colors hover:border-foreground/20 hover:bg-muted/25 disabled:cursor-not-allowed disabled:opacity-50"
@@ -137,19 +136,15 @@ function SetupCloudflare() {
             </div>
           ) : (
             <p className="text-[11px] leading-5 text-muted-foreground">
-              Demo 模式直接使用内存数据。配置{" "}
+              {t("setup.demoNotePrefix")}{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
                 CLOUDFLARE_OAUTH_CLIENT_SECRET
               </code>{" "}
-              与
+              {t("setup.demoNoteMiddle")}{" "}
               <code className="ml-1 rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
                 BETTER_AUTH_SECRET
               </code>{" "}
-              后，这里会读取{" "}
-              <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
-                GET /accounts
-              </code>
-              。
+              {t("setup.demoNoteSuffix")}
             </p>
           )}
         </CardContent>
@@ -160,19 +155,19 @@ function SetupCloudflare() {
           to="/login"
           className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground"
         >
-          Back
+          {t("setup.back")}
         </Link>
         {!connection.configured || connection.selection ? (
           <Link
             to="/inbox"
             className={buttonVariants({ size: "sm", className: "h-9 gap-2 text-[12px]" })}
           >
-            Continue to Inbox
+            {t("setup.continue")}
             <ArrowRight className="size-3.5" />
           </Link>
         ) : (
           <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-            Select an account first
+            {t("setup.selectFirst")}
           </span>
         )}
       </div>

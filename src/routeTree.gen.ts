@@ -20,8 +20,11 @@ import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
 import { Route as SetupCloudflareRouteImport } from './routes/setup.cloudflare'
+import { Route as ZhDocsRouteImport } from './routes/zh.docs'
 import { Route as AppItemsItemIdRouteImport } from './routes/_app.items.$itemId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ZhDocsIndexRouteImport } from './routes/zh.docs.index'
+import { Route as ZhDocsSlugRouteImport } from './routes/zh.docs.$slug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -77,6 +80,11 @@ const SetupCloudflareRoute = SetupCloudflareRouteImport.update({
   path: '/setup/cloudflare',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ZhDocsRoute = ZhDocsRouteImport.update({
+  id: '/zh/docs',
+  path: '/zh/docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppItemsItemIdRoute = AppItemsItemIdRouteImport.update({
   id: '/items/$itemId',
   path: '/items/$itemId',
@@ -86,6 +94,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ZhDocsIndexRoute = ZhDocsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ZhDocsRoute,
+} as any)
+const ZhDocsSlugRoute = ZhDocsSlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
+  getParentRoute: () => ZhDocsRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -98,9 +116,12 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
+  '/zh/docs': typeof ZhDocsRouteWithChildren
   '/docs/': typeof DocsIndexRoute
   '/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/zh/docs/$slug': typeof ZhDocsSlugRoute
+  '/zh/docs/': typeof ZhDocsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -114,6 +135,8 @@ export interface FileRoutesByTo {
   '/docs': typeof DocsIndexRoute
   '/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/zh/docs/$slug': typeof ZhDocsSlugRoute
+  '/zh/docs': typeof ZhDocsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -127,9 +150,12 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/docs/$slug': typeof DocsSlugRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
+  '/zh/docs': typeof ZhDocsRouteWithChildren
   '/docs/': typeof DocsIndexRoute
   '/_app/items/$itemId': typeof AppItemsItemIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/zh/docs/$slug': typeof ZhDocsSlugRoute
+  '/zh/docs/': typeof ZhDocsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -143,9 +169,12 @@ export interface FileRouteTypes {
     | '/settings'
     | '/docs/$slug'
     | '/setup/cloudflare'
+    | '/zh/docs'
     | '/docs/'
     | '/items/$itemId'
     | '/api/auth/$'
+    | '/zh/docs/$slug'
+    | '/zh/docs/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -159,6 +188,8 @@ export interface FileRouteTypes {
     | '/docs'
     | '/items/$itemId'
     | '/api/auth/$'
+    | '/zh/docs/$slug'
+    | '/zh/docs'
   id:
     | '__root__'
     | '/'
@@ -171,9 +202,12 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/docs/$slug'
     | '/setup/cloudflare'
+    | '/zh/docs'
     | '/docs/'
     | '/_app/items/$itemId'
     | '/api/auth/$'
+    | '/zh/docs/$slug'
+    | '/zh/docs/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -182,6 +216,7 @@ export interface RootRouteChildren {
   DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRoute
   SetupCloudflareRoute: typeof SetupCloudflareRoute
+  ZhDocsRoute: typeof ZhDocsRouteWithChildren
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
@@ -264,6 +299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupCloudflareRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/zh/docs': {
+      id: '/zh/docs'
+      path: '/zh/docs'
+      fullPath: '/zh/docs'
+      preLoaderRoute: typeof ZhDocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/items/$itemId': {
       id: '/_app/items/$itemId'
       path: '/items/$itemId'
@@ -277,6 +319,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/zh/docs/': {
+      id: '/zh/docs/'
+      path: '/'
+      fullPath: '/zh/docs/'
+      preLoaderRoute: typeof ZhDocsIndexRouteImport
+      parentRoute: typeof ZhDocsRoute
+    }
+    '/zh/docs/$slug': {
+      id: '/zh/docs/$slug'
+      path: '/$slug'
+      fullPath: '/zh/docs/$slug'
+      preLoaderRoute: typeof ZhDocsSlugRouteImport
+      parentRoute: typeof ZhDocsRoute
     }
   }
 }
@@ -311,12 +367,26 @@ const DocsRouteChildren: DocsRouteChildren = {
 
 const DocsRouteWithChildren = DocsRoute._addFileChildren(DocsRouteChildren)
 
+interface ZhDocsRouteChildren {
+  ZhDocsSlugRoute: typeof ZhDocsSlugRoute
+  ZhDocsIndexRoute: typeof ZhDocsIndexRoute
+}
+
+const ZhDocsRouteChildren: ZhDocsRouteChildren = {
+  ZhDocsSlugRoute: ZhDocsSlugRoute,
+  ZhDocsIndexRoute: ZhDocsIndexRoute,
+}
+
+const ZhDocsRouteWithChildren =
+  ZhDocsRoute._addFileChildren(ZhDocsRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRoute,
   SetupCloudflareRoute: SetupCloudflareRoute,
+  ZhDocsRoute: ZhDocsRouteWithChildren,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport

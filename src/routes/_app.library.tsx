@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 import { ArrowUpRight, Filter, LayoutGrid, List, Search } from "lucide-react";
 import { listItems } from "@/server/functions";
 import type { ItemKind } from "@/lib/types";
-import { relativeTime } from "@/lib/format";
+import type { MessageKey } from "@/lib/i18n/messages/en";
+import { useI18n } from "@/lib/i18n/react";
 import { KindBadge } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,17 +24,18 @@ export const Route = createFileRoute("/_app/library")({
   component: LibraryPage,
 });
 
-const filters: Array<{ label: string; value: "all" | ItemKind }> = [
-  { label: "All", value: "all" },
-  { label: "Notes", value: "note" },
-  { label: "Web", value: "webpage" },
-  { label: "Docs", value: "document" },
-  { label: "Data", value: "dataset" },
-  { label: "Images", value: "image" },
+const filters: Array<{ labelKey: MessageKey; value: "all" | ItemKind }> = [
+  { labelKey: "filter.all", value: "all" },
+  { labelKey: "filter.notes", value: "note" },
+  { labelKey: "filter.web", value: "webpage" },
+  { labelKey: "filter.docs", value: "document" },
+  { labelKey: "filter.data", value: "dataset" },
+  { labelKey: "filter.images", value: "image" },
 ];
 
 function LibraryPage() {
   const items = Route.useLoaderData();
+  const { t, relativeTime } = useI18n();
   const [kind, setKind] = useState<"all" | ItemKind>("all");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"table" | "list">("table");
@@ -57,17 +59,17 @@ function LibraryPage() {
         <div>
           <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
             <LayoutGrid className="size-3.5" />
-            Library
+            {t("nav.library")}
           </div>
-          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">全部数据，一个入口</h1>
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">{t("library.title")}</h1>
           <p className="mt-2 max-w-xl text-[13px] leading-6 text-muted-foreground">
-            不按应用分文件夹。按类型、来源、集合和标签找到同一条数据的不同视图。
+            {t("library.description")}
           </p>
         </div>
         <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
-          <span>{items.length} items</span>
+          <span>{t("library.count", { count: items.length })}</span>
           <span className="text-border">/</span>
-          <span>{filtered.length} shown</span>
+          <span>{t("library.shown", { shown: filtered.length })}</span>
         </div>
       </header>
 
@@ -85,7 +87,7 @@ function LibraryPage() {
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              {filter.label}
+              {t(filter.labelKey)}
             </button>
           ))}
         </div>
@@ -95,7 +97,7 @@ function LibraryPage() {
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter this view…"
+              placeholder={t("library.filterPlaceholder")}
               className="h-8 w-48 bg-background pl-8 text-[12px]"
             />
           </div>
@@ -107,7 +109,7 @@ function LibraryPage() {
                 "grid size-6 place-items-center rounded",
                 view === "table" ? "bg-muted" : "text-muted-foreground",
               )}
-              aria-label="Table view"
+              aria-label={t("library.tableView")}
             >
               <List className="size-3.5" />
             </button>
@@ -118,14 +120,14 @@ function LibraryPage() {
                 "grid size-6 place-items-center rounded",
                 view === "list" ? "bg-muted" : "text-muted-foreground",
               )}
-              aria-label="List view"
+              aria-label={t("library.listView")}
             >
               <LayoutGrid className="size-3.5" />
             </button>
           </div>
           <Button variant="outline" size="sm" className="h-8 gap-1.5 text-[11px]">
             <Filter className="size-3" />
-            Filters
+            {t("library.filterButton")}
           </Button>
         </div>
       </div>
@@ -133,8 +135,8 @@ function LibraryPage() {
       {filtered.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed p-8 text-center">
           <Search className="size-5 text-muted-foreground/50" />
-          <p className="mt-3 text-[13px] font-medium">没有匹配的数据</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">换一个关键词，或切换类型筛选。</p>
+          <p className="mt-3 text-[13px] font-medium">{t("library.emptyTitle")}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{t("library.emptyDescription")}</p>
         </div>
       ) : view === "table" ? (
         <div className="overflow-hidden rounded-md border bg-card">
@@ -142,19 +144,19 @@ function LibraryPage() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="h-9 pl-4 font-mono text-[9px] uppercase tracking-[0.12em]">
-                  Title
+                  {t("library.tableTitle")}
                 </TableHead>
                 <TableHead className="h-9 font-mono text-[9px] uppercase tracking-[0.12em]">
-                  Kind
+                  {t("library.tableKind")}
                 </TableHead>
                 <TableHead className="hidden h-9 font-mono text-[9px] uppercase tracking-[0.12em] md:table-cell">
-                  Source
+                  {t("library.tableSource")}
                 </TableHead>
                 <TableHead className="hidden h-9 font-mono text-[9px] uppercase tracking-[0.12em] lg:table-cell">
-                  Collection
+                  {t("library.tableCollection")}
                 </TableHead>
                 <TableHead className="h-9 pr-4 text-right font-mono text-[9px] uppercase tracking-[0.12em]">
-                  Updated
+                  {t("library.tableUpdated")}
                 </TableHead>
               </TableRow>
             </TableHeader>

@@ -1,36 +1,12 @@
-export interface DocPage {
-  slug: string;
-  title: string;
-  description: string;
-  section: string;
-  order: number;
-  body: string;
-}
-
-interface Frontmatter {
-  [key: string]: string;
-}
-
-const SECTION_ORDER = ["Start", "Setup", "Concepts", "Develop", "Development"];
-
-function parseFrontmatter(raw: string): { data: Frontmatter; body: string } {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!match) return { data: {}, body: raw };
-
-  const data: Frontmatter = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const separator = line.indexOf(":");
-    if (separator === -1) continue;
-    const key = line.slice(0, separator).trim();
-    const value = line
-      .slice(separator + 1)
-      .trim()
-      .replace(/^["']|["']$/g, "");
-    if (key) data[key] = value;
-  }
-
-  return { data, body: raw.slice(match[0].length) };
-}
+import type { Locale } from "./i18n/config";
+import {
+  docNeighbors as findDocNeighbors,
+  groupDocSections,
+  parseDoc,
+  sortDocs,
+  type DocPage,
+  type DocSection,
+} from "./docs-core";
 
 const modules = import.meta.glob("/docs/*.md", {
   query: "?raw",
@@ -38,45 +14,35 @@ const modules = import.meta.glob("/docs/*.md", {
   eager: true,
 }) as Record<string, string>;
 
-export const allDocs: DocPage[] = Object.entries(modules)
-  .map(([path, raw]) => {
-    const slug = path.split("/").pop()?.replace(/\.md$/, "") ?? "doc";
-    const { data, body } = parseFrontmatter(raw);
-    return {
-      slug,
-      title: data.title ?? slug,
-      description: data.description ?? "",
-      section: data.section ?? "Docs",
-      order: Number(data.order ?? 100),
-      body: body.trim(),
-    };
-  })
-  .sort((a, b) => {
-    const sectionDiff = SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section);
-    if (sectionDiff !== 0) return sectionDiff;
-    return a.order - b.order || a.title.localeCompare(b.title);
-  });
+const chineseModules = import.meta.glob("/docs/zh/*.md", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+}) as Record<string, string>;
 
-export function getDoc(slug: string): DocPage | undefined {
-  return allDocs.find((doc) => doc.slug === slug);
+function loadDocs(source: Record<string, string>, locale: Locale) {
+  return sortDocs(Object.entries(source).map(([path, raw]) => parseDoc(path, raw, locale)));
 }
 
-export interface DocSection {
-  title: string;
-  docs: DocPage[];
+const docsByLocale: Record<Locale, DocPage[]> = {
+  en: loadDocs(modules, "en"),
+  "zh-CN": loadDocs(chineseModules, "zh-CN"),
+};
+
+export function getDocs(locale: Locale): DocPage[] {
+  return docsByLocale[locale] ?? docsByLocale.en;
 }
 
-export const docSections: DocSection[] = allDocs.reduce<DocSection[]>((sections, doc) => {
-  const section = sections.find((item) => item.title === doc.section);
-  if (section) section.docs.push(doc);
-  else sections.push({ title: doc.section, docs: [doc] });
-  return sections;
-}, []);
-
-export function docNeighbors(slug: string) {
-  const index = allDocs.findIndex((doc) => doc.slug === slug);
-  return {
-    previous: index > 0 ? allDocs[index - 1] : undefined,
-    next: index >= 0 && index < allDocs.length - 1 ? allDocs[index + 1] : undefined,
-  };
+export function getDoc(locale: Locale, slug: string): DocPage | undefined {
+  return getDocs(locale).find((doc) => doc.slug === slug);
 }
+
+export function getDocSections(locale: Locale): DocSection[] {
+  return groupDocSections(getDocs(locale));
+}
+
+export function docNeighbors(locale: Locale, slug: string) {
+  return findDocNeighbors(getDocs(locale), slug);
+}
+
+export type { DocPage, DocSection } from "./docs-core";

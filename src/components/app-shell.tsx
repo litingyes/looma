@@ -18,9 +18,12 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Viewer } from "@/lib/types";
+import type { MessageKey } from "@/lib/i18n/messages/en";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCaptureNote } from "@/lib/api/generated/items/items";
 import { useUploadFile } from "@/lib/api/generated/uploads/uploads";
+import { useI18n } from "@/lib/i18n/react";
+import { LocaleToggle } from "@/components/locale-toggle";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -28,17 +31,30 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 const nav = [
-  { to: "/inbox", label: "Inbox", icon: Inbox },
-  { to: "/library", label: "Library", icon: LayoutGrid },
-  { to: "/search", label: "Search", icon: Search },
-  { to: "/docs", label: "Docs", icon: BookOpen },
-] as const;
+  { to: "/inbox", labelKey: "nav.inbox", icon: Inbox },
+  { to: "/library", labelKey: "nav.library", icon: LayoutGrid },
+  { to: "/search", labelKey: "nav.search", icon: Search },
+  { to: "/docs", labelKey: "nav.docs", icon: BookOpen },
+] as const satisfies ReadonlyArray<{ to: string; labelKey: MessageKey; icon: typeof Inbox }>;
 
 const collections = [
-  { name: "Research", icon: FolderOpen, count: 4 },
-  { name: "Engineering", icon: FileText, count: 3 },
-  { name: "Personal", icon: Archive, count: 1 },
-];
+  { labelKey: "collections.research", icon: FolderOpen, count: 4 },
+  { labelKey: "collections.engineering", icon: FileText, count: 3 },
+  { labelKey: "collections.personal", icon: Archive, count: 1 },
+] as const satisfies ReadonlyArray<{
+  labelKey: MessageKey;
+  icon: typeof FolderOpen;
+  count: number;
+}>;
+
+const breadcrumbs: Record<string, MessageKey> = {
+  inbox: "nav.inbox",
+  library: "nav.library",
+  search: "nav.search",
+  items: "nav.item",
+  settings: "nav.settings",
+  docs: "nav.docs",
+};
 
 function useDarkMode() {
   const [dark, setDark] = useState(false);
@@ -64,12 +80,14 @@ function useDarkMode() {
 
 export function AppShell({ viewer, children }: { viewer: Viewer; children: ReactNode }) {
   const { dark, toggle } = useDarkMode();
+  const { t, locale } = useI18n();
   const navigate = useNavigate();
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [query, setQuery] = useState("");
   const [captureOpen, setCaptureOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const docsHref = locale === "zh-CN" ? "/zh/docs" : "/docs";
 
   const initials = useMemo(
     () =>
@@ -82,10 +100,12 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
     [viewer.name],
   );
 
+  const breadcrumbKey = breadcrumbs[pathname.split("/")[1] ?? ""];
+
   async function handleSignOut() {
     if (viewer.demo) {
-      toast.message("Demo workspace 不需要登录", {
-        description: "把 DEMO_MODE 设为 0 并配置 Cloudflare OAuth secret 后即可用真实登录。",
+      toast.message(t("capture.demoToastTitle"), {
+        description: t("capture.demoToastDescription"),
       });
       return;
     }
@@ -111,43 +131,44 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
             <div>
               <div className="text-[15px] font-semibold leading-none tracking-tight">looma</div>
               <div className="mt-1 font-mono text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/45">
-                personal data hub
+                {t("brand.tagline")}
               </div>
             </div>
           </div>
 
           <div className="px-3 py-4">
             <div className="mb-1 px-2 font-mono text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/40">
-              Workspace
+              {t("nav.workspace")}
             </div>
             <div className="flex items-center justify-between rounded-md border border-sidebar-border bg-background/45 px-2.5 py-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="size-1.5 rounded-full bg-foreground" />
-                <span className="truncate text-[13px] font-medium">My Vault</span>
+                <span className="truncate text-[13px] font-medium">{t("nav.vaultName")}</span>
               </div>
               <Badge
                 variant="outline"
                 className="h-5 border-sidebar-border bg-transparent px-1.5 font-mono text-[9px] uppercase"
               >
-                {viewer.demo ? "demo" : "live"}
+                {viewer.demo ? t("common.demo") : t("common.live")}
               </Badge>
             </div>
           </div>
 
           <nav className="space-y-0.5 px-3">
             {nav.map((item) => {
-              const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
+              const target = item.to === "/docs" ? docsHref : item.to;
+              const active = pathname === target || pathname.startsWith(`${target}/`);
               return (
                 <Link
                   key={item.to}
-                  to={item.to}
+                  to={target}
                   className={cn(
                     "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                     active && "bg-sidebar-accent font-medium text-sidebar-accent-foreground",
                   )}
                 >
                   <item.icon className="size-4 opacity-70" />
-                  {item.label}
+                  {t(item.labelKey)}
                 </Link>
               );
             })}
@@ -155,17 +176,17 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
 
           <div className="mt-6 px-3">
             <div className="mb-1 px-2 font-mono text-[10px] uppercase tracking-[0.16em] text-sidebar-foreground/40">
-              Collections
+              {t("nav.collections")}
             </div>
             <div className="space-y-0.5">
               {collections.map((collection) => (
                 <Link
-                  key={collection.name}
+                  key={collection.labelKey}
                   to="/library"
                   className="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-sidebar-foreground/65 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 >
                   <collection.icon className="size-4 opacity-60" />
-                  <span className="flex-1">{collection.name}</span>
+                  <span className="flex-1">{t(collection.labelKey)}</span>
                   <span className="font-mono text-[10px] text-sidebar-foreground/35">
                     {collection.count}
                   </span>
@@ -189,7 +210,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 type="button"
                 onClick={toggle}
                 className="grid size-7 place-items-center rounded-md text-sidebar-foreground/55 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                aria-label="Toggle theme"
+                aria-label={t("common.toggleTheme")}
               >
                 {dark ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
               </button>
@@ -199,7 +220,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 to="/settings"
                 className="text-[11px] text-sidebar-foreground/50 hover:text-sidebar-foreground"
               >
-                Settings
+                {t("nav.settings")}
               </Link>
               <button
                 type="button"
@@ -207,7 +228,11 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 disabled={signingOut}
                 className="text-[11px] text-sidebar-foreground/50 hover:text-sidebar-foreground disabled:opacity-50"
               >
-                {viewer.demo ? "Demo mode" : signingOut ? "Signing out…" : "Sign out"}
+                {viewer.demo
+                  ? t("nav.demoMode")
+                  : signingOut
+                    ? t("nav.signingOut")
+                    : t("nav.signOut")}
               </button>
             </div>
           </div>
@@ -219,14 +244,17 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
               looma
             </Link>
             <div className="hidden items-center gap-2 text-[13px] text-muted-foreground lg:flex">
-              <span className="font-mono text-[10px] uppercase tracking-[0.16em]">My Vault</span>
+              <span className="font-mono text-[10px] uppercase tracking-[0.16em]">
+                {t("nav.vaultName")}
+              </span>
               <span className="text-border">/</span>
               <span className="capitalize text-foreground">
-                {pathname === "/" ? "inbox" : pathname.split("/")[1]}
+                {breadcrumbKey ? t(breadcrumbKey) : pathname.split("/")[1]}
               </span>
             </div>
 
             <div className="ml-auto flex items-center gap-2">
+              <LocaleToggle />
               <form
                 className="relative hidden sm:block"
                 onSubmit={(event) => {
@@ -238,7 +266,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 <Input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search everything…"
+                  placeholder={t("search.headerPlaceholder")}
                   className="h-8 w-56 rounded-md border-border bg-background pl-8 text-[12px] shadow-none"
                 />
                 <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border bg-muted px-1 font-mono text-[9px] text-muted-foreground">
@@ -251,7 +279,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
                 onClick={() => setCaptureOpen(true)}
               >
                 <Plus className="size-3.5" />
-                Capture
+                {t("capture.button")}
               </Button>
             </div>
           </header>
@@ -270,6 +298,7 @@ export function AppShell({ viewer, children }: { viewer: Viewer; children: React
 }
 
 function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }) {
+  const { t } = useI18n();
   const router = useRouter();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -289,14 +318,15 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
       return;
     }
     if (!content.trim()) {
-      toast.error("写点内容再保存");
+      toast.error(t("capture.contentRequired"));
       return;
     }
     setSaving(true);
     try {
       const result = await captureNoteMutation.mutateAsync({
         data: {
-          title: title.trim() || content.trim().split("\n")[0]?.slice(0, 80) || "Untitled note",
+          title:
+            title.trim() || content.trim().split("\n")[0]?.slice(0, 80) || t("capture.untitled"),
           content,
           tags: tags
             .split(",")
@@ -304,14 +334,14 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
             .filter(Boolean),
         },
       });
-      if (result.status !== 201) throw new Error("保存失败");
-      toast.success("已保存到 Library");
+      if (result.status !== 201) throw new Error(t("capture.saveFailed"));
+      toast.success(t("capture.saved"));
       onClose();
       await queryClient.invalidateQueries();
       await router.invalidate();
       await navigate({ to: "/items/$itemId", params: { itemId: result.data.id } });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "保存失败");
+      toast.error(error instanceof Error ? error.message : t("capture.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -319,24 +349,24 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
 
   async function uploadFile() {
     if (demo) {
-      toast.error("文件上传需要 live D1/R2 workspace");
+      toast.error(t("capture.demoUploadBlocked"));
       return;
     }
     if (!file) {
-      toast.error("先选择一个文件");
+      toast.error(t("capture.fileRequired"));
       return;
     }
     setSaving(true);
     try {
       const result = await uploadFileMutation.mutateAsync({ data: { file } });
-      if (result.status !== 201) throw new Error("上传失败");
-      toast.success("文件已写入 R2 / D1");
+      if (result.status !== 201) throw new Error(t("capture.uploadFailed"));
+      toast.success(t("capture.uploaded"));
       onClose();
       await queryClient.invalidateQueries();
       await router.invalidate();
       await navigate({ to: "/items/$itemId", params: { itemId: result.data.itemId } });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "上传失败");
+      toast.error(error instanceof Error ? error.message : t("capture.uploadFailed"));
     } finally {
       setSaving(false);
     }
@@ -354,11 +384,9 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">Quick capture</h2>
+            <h2 className="text-lg font-semibold tracking-tight">{t("capture.title")}</h2>
             <p className="mt-1 text-[12px] text-muted-foreground">
-              {mode === "note"
-                ? "Markdown note · 保存后进入 Library"
-                : "Upload file · 原始文件写入 R2"}
+              {mode === "note" ? t("capture.noteHint") : t("capture.fileHint")}
             </p>
           </div>
           <button
@@ -366,7 +394,7 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
             onClick={onClose}
             className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted"
           >
-            Esc
+            {t("common.esc")}
           </button>
         </div>
 
@@ -379,7 +407,7 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
               mode === "note" ? "bg-muted text-foreground" : "text-muted-foreground",
             )}
           >
-            Note
+            {t("capture.noteTab")}
           </button>
           <button
             type="button"
@@ -389,7 +417,7 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
               mode === "upload" ? "bg-muted text-foreground" : "text-muted-foreground",
             )}
           >
-            File
+            {t("capture.fileTab")}
           </button>
         </div>
 
@@ -398,20 +426,20 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
             <Input
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Title (optional)"
+              placeholder={t("capture.titlePlaceholder")}
               className="h-10 bg-background"
               autoFocus
             />
             <Textarea
               value={content}
               onChange={(event) => setContent(event.target.value)}
-              placeholder={"Write something…\n\n支持 Markdown"}
+              placeholder={t("capture.contentPlaceholder")}
               className="min-h-40 resize-y bg-background font-mono text-[13px] leading-6"
             />
             <Input
               value={tags}
               onChange={(event) => setTags(event.target.value)}
-              placeholder="tags, comma separated"
+              placeholder={t("capture.tagsPlaceholder")}
               className="h-9 bg-background font-mono text-[12px]"
             />
           </div>
@@ -419,10 +447,10 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
           <label className="mt-4 flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-md border border-dashed bg-background px-4 text-center transition-colors hover:border-foreground/20 hover:bg-muted/20">
             <Upload className="size-5 text-muted-foreground/60" />
             <span className="mt-2 text-[12px] font-medium">
-              {file ? file.name : "Choose a file"}
+              {file ? file.name : t("capture.chooseFile")}
             </span>
             <span className="mt-1 font-mono text-[10px] text-muted-foreground">
-              {file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : "25MB max · PDF 10MB · R2"}
+              {file ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : t("capture.fileMeta")}
             </span>
             <input
               type="file"
@@ -435,7 +463,7 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
         <div className="mt-5 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
             <Sparkles className="size-3.5 text-muted-foreground" />
-            {demo ? "Demo data plane · memory" : "Cloudflare DataPlane · D1 / R2"}
+            {demo ? t("capture.demoPlane") : t("capture.livePlane")}
           </div>
           <div className="flex gap-2">
             <Button
@@ -445,16 +473,16 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
               onClick={onClose}
               className="h-8 text-[12px]"
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" size="sm" disabled={saving} className="h-8 text-[12px]">
               {saving
                 ? mode === "upload"
-                  ? "Uploading…"
-                  : "Saving…"
+                  ? t("common.uploading")
+                  : t("common.saving")
                 : mode === "upload"
-                  ? "Upload file"
-                  : "Save note"}
+                  ? t("capture.uploadFile")
+                  : t("capture.saveNote")}
             </Button>
           </div>
         </div>
@@ -464,13 +492,14 @@ function CaptureDialog({ demo, onClose }: { demo: boolean; onClose: () => void }
 }
 
 export function KindBadge({ kind }: { kind: string }) {
+  const { t } = useI18n();
   const map: Record<string, { label: string; icon: typeof FileText }> = {
-    note: { label: "Note", icon: FileText },
-    webpage: { label: "Web", icon: Archive },
-    document: { label: "Doc", icon: FileText },
-    image: { label: "Image", icon: ImageIcon },
-    dataset: { label: "Data", icon: Table2 },
-    conversation: { label: "Chat", icon: Sparkles },
+    note: { label: t("kind.note"), icon: FileText },
+    webpage: { label: t("kind.webpage"), icon: Archive },
+    document: { label: t("kind.document"), icon: FileText },
+    image: { label: t("kind.image"), icon: ImageIcon },
+    dataset: { label: t("kind.dataset"), icon: Table2 },
+    conversation: { label: t("kind.conversation"), icon: Sparkles },
   };
   const meta = map[kind] ?? { label: kind, icon: FileText };
   return (
@@ -482,10 +511,11 @@ export function KindBadge({ kind }: { kind: string }) {
 }
 
 export function CaptureButton({ onCapture }: { onCapture: () => void }) {
+  const { t } = useI18n();
   return (
     <Button onClick={onCapture} size="sm" className="h-8 gap-1.5 text-[12px]">
       <Upload className="size-3.5" />
-      Capture
+      {t("capture.button")}
     </Button>
   );
 }

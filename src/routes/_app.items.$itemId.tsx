@@ -26,7 +26,7 @@ import {
   useUpdateItemContent,
   useUpdateItemMetadata,
 } from "@/lib/api/generated/items/items";
-import { relativeTime, shortDate } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/react";
 import { KindBadge } from "@/components/app-shell";
 import { Markdown } from "@/components/markdown";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +49,7 @@ export const Route = createFileRoute("/_app/items/$itemId")({
 function ItemDetailPage() {
   const item = Route.useLoaderData();
   const { viewer } = useRouteContext({ from: "/_app" });
+  const { t, relativeTime, shortDate } = useI18n();
   const content = item.content.replace(/^#\s+[^\n]*\n+/, "");
   const hasBlob = item.source.type === "file_upload" && !viewer.demo;
   const canEditContent = item.kind === "note" || (item.content.length > 0 && item.kind !== "image");
@@ -62,11 +63,11 @@ function ItemDetailPage() {
     setRestoring(revisionId);
     try {
       await restoreRevisionMutation.mutateAsync({ itemId: item.id, revisionId });
-      toast.success("已恢复该 revision");
+      toast.success(t("item.restoreToast"));
       await queryClient.invalidateQueries();
       await router.invalidate();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "恢复失败");
+      toast.error(error instanceof Error ? error.message : t("item.restoreFailed"));
     } finally {
       setRestoring(null);
     }
@@ -80,7 +81,7 @@ function ItemDetailPage() {
           className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" />
-          Library
+          {t("item.back")}
         </Link>
         <div className="flex items-center gap-1.5">
           <Button
@@ -90,9 +91,14 @@ function ItemDetailPage() {
             onClick={() => setEditing(true)}
           >
             <FileEdit className="size-3.5" />
-            Edit
+            {t("item.edit")}
           </Button>
-          <Button variant="ghost" size="icon-sm" className="size-8" aria-label="More actions">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="size-8"
+            aria-label={t("common.moreActions")}
+          >
             <MoreHorizontal className="size-4" />
           </Button>
         </div>
@@ -105,14 +111,14 @@ function ItemDetailPage() {
               <KindBadge kind={item.kind} />
               <span className="text-border">/</span>
               <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-                {item.collection ?? "Unsorted"}
+                {item.collection ?? t("item.unsorted")}
               </span>
               {item.processingState === "failed" ? (
                 <Badge
                   variant="outline"
                   className="h-5 border-destructive/30 font-mono text-[9px] uppercase text-destructive"
                 >
-                  needs attention
+                  {t("status.needsAttention")}
                 </Badge>
               ) : null}
             </div>
@@ -122,7 +128,7 @@ function ItemDetailPage() {
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <CalendarClock className="size-3.5" />
-                Updated {relativeTime(item.updatedAt)}
+                {t("item.updated", { time: relativeTime(item.updatedAt) })}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Link2 className="size-3.5" />
@@ -164,9 +170,9 @@ function ItemDetailPage() {
             ) : (
               <div className="flex min-h-48 flex-col items-center justify-center rounded-md border border-dashed text-center">
                 <FileEdit className="size-5 text-muted-foreground/40" />
-                <p className="mt-2 text-[12px] font-medium">这个类型暂时没有文本预览</p>
+                <p className="mt-2 text-[12px] font-medium">{t("item.noPreviewTitle")}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  图片/二进制内容通过 R2 Blob 下载。
+                  {t("item.noPreviewDescription")}
                 </p>
               </div>
             )}
@@ -176,12 +182,12 @@ function ItemDetailPage() {
         <aside className="space-y-5 lg:border-l lg:border-border lg:pl-6">
           <section>
             <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              Source
+              {t("item.source")}
             </h2>
             <div className="mt-3 rounded-md border bg-card p-3">
               <div className="text-[12px] font-medium">{item.source.label}</div>
               <div className="mt-1 break-all font-mono text-[10px] leading-5 text-muted-foreground">
-                {item.source.uri ?? "local / manual capture"}
+                {item.source.uri ?? t("item.localCapture")}
               </div>
               <div className="mt-3 flex items-center gap-1.5">
                 <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
@@ -197,7 +203,7 @@ function ItemDetailPage() {
           <section>
             <div className="flex items-center justify-between">
               <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                Revisions
+                {t("item.revisions")}
               </h2>
               <span className="font-mono text-[10px] text-muted-foreground">
                 {item.revisions.length}
@@ -228,7 +234,7 @@ function ItemDetailPage() {
                           onClick={() => void restore(revision.id)}
                           className="shrink-0 font-mono text-[9px] uppercase tracking-[0.08em] text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/revision:opacity-100"
                         >
-                          {restoring === revision.id ? "..." : "Restore"}
+                          {restoring === revision.id ? "..." : t("common.restore")}
                         </button>
                       ) : null}
                     </div>
@@ -243,19 +249,20 @@ function ItemDetailPage() {
           <section>
             <div className="flex items-center justify-between">
               <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-                Relations
+                {t("item.relations")}
               </h2>
               <button
                 type="button"
                 className="text-muted-foreground hover:text-foreground"
-                onClick={() => toast.message("关系编辑器即将接入")}
+                aria-label={t("item.addRelation")}
+                onClick={() => toast.message(t("item.addRelation"))}
               >
                 <Link2 className="size-3.5" />
               </button>
             </div>
             {item.relations.length === 0 ? (
               <p className="mt-3 text-[11px] leading-5 text-muted-foreground">
-                还没有显式关系。搜索时仍会通过来源和标签关联。
+                {t("item.noRelations")}
               </p>
             ) : (
               <div className="mt-3 space-y-1.5">
@@ -275,11 +282,11 @@ function ItemDetailPage() {
           <section className="space-y-1.5">
             <button
               type="button"
-              onClick={() => toast.success("已复制分享链接")}
+              onClick={() => toast.success(t("item.linkCopied"))}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Share2 className="size-3.5" />
-              Copy link
+              {t("item.copyLink")}
             </button>
             {hasBlob ? (
               <a
@@ -287,32 +294,32 @@ function ItemDetailPage() {
                 className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <Download className="size-3.5" />
-                Download original
+                {t("item.downloadOriginal")}
               </a>
             ) : null}
             <button
               type="button"
-              onClick={() => toast.message("导出为 Markdown")}
+              onClick={() => toast.message(t("item.exportToast"))}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Download className="size-3.5" />
-              Export item
+              {t("item.export")}
             </button>
             <button
               type="button"
-              onClick={() => toast.message("归档需要接入 D1 revision")}
+              onClick={() => toast.message(t("item.addToCollectionToast"))}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <Tag className="size-3.5" />
-              Add to collection
+              {t("item.addToCollection")}
             </button>
             <button
               type="button"
-              onClick={() => toast.error("删除是软删除，v1 暂未开放")}
+              onClick={() => toast.error(t("item.deleteToast"))}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             >
               <Trash2 className="size-3.5" />
-              Delete item
+              {t("item.delete")}
             </button>
           </section>
         </aside>
@@ -334,6 +341,7 @@ function EditDialog({
   canEditContent: boolean;
   onClose: () => void;
 }) {
+  const { t, formatNumber } = useI18n();
   const router = useRouter();
   const queryClient = useQueryClient();
   const updateContentMutation = useUpdateItemContent();
@@ -348,7 +356,7 @@ function EditDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (canEditContent && !value.trim()) {
-      toast.error("内容不能为空");
+      toast.error(t("item.contentRequired"));
       return;
     }
     setSaving(true);
@@ -370,12 +378,12 @@ function EditDialog({
           collection: collection.trim() || null,
         },
       });
-      toast.success(contentChanged ? "已保存新 revision 和属性" : "已保存属性");
+      toast.success(contentChanged ? t("item.savedRevision") : t("item.savedMetadata"));
       onClose();
       await queryClient.invalidateQueries();
       await router.invalidate();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "保存失败");
+      toast.error(error instanceof Error ? error.message : t("item.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -393,13 +401,13 @@ function EditDialog({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">Edit item</h2>
+            <h2 className="text-lg font-semibold tracking-tight">{t("item.editTitle")}</h2>
             <p className="mt-1 text-[12px] text-muted-foreground">
               {!canEditContent
-                ? "只更新元数据，不改动 R2 原始文件。"
+                ? t("item.editOnlyMetadata")
                 : contentChanged
-                  ? "修改正文会追加一个新的 Revision，旧版本不会被覆盖。"
-                  : "只更新元数据；正文没有变化时不会新建 Revision。"}
+                  ? t("item.editContentNote")
+                  : t("item.editMetadataNote")}
             </p>
           </div>
           <button
@@ -407,13 +415,13 @@ function EditDialog({
             onClick={onClose}
             className="rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted"
           >
-            Esc
+            {t("common.esc")}
           </button>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="space-y-1.5">
             <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
-              Title
+              {t("item.title")}
             </span>
             <Input
               value={title}
@@ -423,24 +431,24 @@ function EditDialog({
           </label>
           <label className="space-y-1.5">
             <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
-              Collection
+              {t("item.collection")}
             </span>
             <Input
               value={collection}
               onChange={(event) => setCollection(event.target.value)}
-              placeholder="Unsorted"
+              placeholder={t("item.collectionPlaceholder")}
               className="h-9 bg-background"
             />
           </label>
         </div>
         <label className="mt-3 block space-y-1.5">
           <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
-            Tags
+            {t("item.tags")}
           </span>
           <Input
             value={tags}
             onChange={(event) => setTags(event.target.value)}
-            placeholder="comma separated"
+            placeholder={t("item.tagsPlaceholder")}
             className="h-9 bg-background font-mono text-[12px]"
           />
         </label>
@@ -453,14 +461,14 @@ function EditDialog({
           />
         ) : (
           <p className="mt-3 rounded-md border border-dashed p-3 text-[11px] text-muted-foreground">
-            这个条目的正文是 R2 原始文件，只能编辑标题、标签和 collection。
+            {t("item.blobNote")}
           </p>
         )}
         <div className="mt-4 flex items-center justify-between">
           <span className="font-mono text-[10px] text-muted-foreground">
             {canEditContent
-              ? `${value.length.toLocaleString()} chars · Markdown`
-              : "R2 blob · metadata only"}
+              ? t("item.chars", { count: formatNumber(value.length) })
+              : t("item.blobMeta")}
           </span>
           <div className="flex gap-2">
             <Button
@@ -470,10 +478,14 @@ function EditDialog({
               onClick={onClose}
               className="h-8 text-[12px]"
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" size="sm" disabled={saving} className="h-8 text-[12px]">
-              {saving ? "Saving…" : contentChanged ? "Save revision" : "Save changes"}
+              {saving
+                ? t("common.saving")
+                : contentChanged
+                  ? t("item.saveRevision")
+                  : t("item.saveChanges")}
             </Button>
           </div>
         </div>
@@ -483,12 +495,13 @@ function EditDialog({
 }
 
 function ItemNotFound() {
+  const { t } = useI18n();
   return (
     <div className="flex min-h-72 flex-col items-center justify-center text-center">
-      <h1 className="text-lg font-semibold">找不到这条数据</h1>
-      <p className="mt-1 text-[12px] text-muted-foreground">它可能已被删除，或属于另一个 Vault。</p>
+      <h1 className="text-lg font-semibold">{t("item.notFoundTitle")}</h1>
+      <p className="mt-1 text-[12px] text-muted-foreground">{t("item.notFoundDescription")}</p>
       <Link to="/library" className="mt-4 font-mono text-[11px] text-foreground hover:underline">
-        返回 Library
+        {t("item.backToLibrary")}
       </Link>
     </div>
   );

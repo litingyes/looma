@@ -1,44 +1,48 @@
 ---
 title: Database
-description: Drizzle schema、D1 适配器和迁移规则。
-section: Concepts
+description: Drizzle schema, the D1 adapter, and migration rules.
+section: concepts
 order: 30
 ---
 
 # Database
 
-Looma 不持有中央内容库。Item、Revision 和 Blob 保存在用户自己的 D1 / R2；
-Worker 通过 OAuth access token 访问 Cloudflare REST API。
+Looma keeps no central content store. Items, Revisions, and Blobs live in the
+user's own D1 / R2; the Worker reaches the Cloudflare REST API with an OAuth
+access token.
 
 ## Drizzle
 
-`src/server/db/schema.ts` 是运行时类型来源，覆盖：
+`src/server/db/schema.ts` is the source of runtime types and covers:
 
-`vaults`、`sources`、`items`、`revisions`、`blobs`、`relations`、`collections`、
-`collection_items`、`tags`、`item_tags`、`activities`、`processing_jobs`、
-`search_documents`。
+`vaults`, `sources`, `items`, `revisions`, `blobs`, `relations`, `collections`,
+`collection_items`, `tags`, `item_tags`, `activities`, `processing_jobs`,
+`search_documents`.
 
-`src/server/db/d1-adapter.ts` 把现有 `CloudflareDataPlane` 适配成
-`drizzle-orm/d1` 需要的 D1 接口。查询和 batch 仍走 Cloudflare D1 REST
-（通过官方 `cloudflare` SDK），写入仍走 D1 batch，因此保持原有原子性；
-REST transport 上不使用 Drizzle transaction。
+`src/server/db/d1-adapter.ts` adapts the existing `CloudflareDataPlane` to the
+D1 interface that `drizzle-orm/d1` expects. Queries and batches still go through
+Cloudflare D1 REST (via the official `cloudflare` SDK) and writes still go
+through D1 batches, so the original atomicity is preserved; Drizzle transactions
+are not used over the REST transport.
 
-`search_fts` 是 FTS5 虚拟表，Drizzle schema 不表达它，搜索继续使用原始 SQL；
-1–2 个字符的 CJK 查询回退到 LIKE。
+`search_fts` is an FTS5 virtual table that the Drizzle schema does not express,
+so search keeps using raw SQL; 1–2 character CJK queries fall back to LIKE.
 
-Agent token 不进入 D1：token 元数据、secret hash 和加密的浏览器会话快照存在
-`LOOMA_KV`（KV namespace `looma-kv`），避免在用户内容库里增加控制面表。KV 未配置时 Agent access 返回
-`503`，Settings 会显示创建命令。
+Agent tokens never enter D1: token metadata, the secret hash, and the encrypted
+browser session snapshot live in `LOOMA_KV` (KV namespace `looma-kv`), so no
+control-plane tables are added to the user's content store. When KV is not
+configured, agent access returns `503` and Settings shows the command to create
+it.
 
 ## Migrations
 
-`migrations/0001_data.sql` 是已部署的 D1 基线，包含 FTS5、triggers 和 CHECK。
-`drizzle/` 只用于 schema diff 和评审。
+`migrations/0001_data.sql` is the deployed D1 baseline, including FTS5, triggers,
+and CHECK constraints. `drizzle/` is only used for schema diffs and review.
 
-1. 修改 schema。
-2. `pnpm db:generate --name <change>`。
-3. 评审 `drizzle/` 生成的 SQL，手工补齐 FTS5 / triggers / CHECK。
-4. 把最终 SQL 复制为下一个 `migrations/000N_*.sql`。
-5. `pnpm db:migrate:local` 或 `pnpm db:migrate:remote`。
+1. Change the schema.
+2. `pnpm db:generate --name <change>`.
+3. Review the SQL generated in `drizzle/` and hand-add FTS5 / triggers / CHECK.
+4. Copy the final SQL to the next `migrations/000N_*.sql`.
+5. `pnpm db:migrate:local` or `pnpm db:migrate:remote`.
 
-不要直接对用户 D1 执行 `drizzle-kit migrate`。
+Do not run `drizzle-kit migrate` directly against a user's D1.

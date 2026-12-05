@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { createAgentToken, getAgentAccess, getStats, revokeAgentToken } from "@/server/functions";
-import { formatNumber, relativeTime } from "@/lib/format";
+import { useI18n } from "@/lib/i18n/react";
 import type { AgentTokenRecord } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,17 +34,18 @@ export const Route = createFileRoute("/_app/settings")({
 function SettingsPage() {
   const { stats, agent } = Route.useLoaderData();
   const { viewer } = useRouteContext({ from: "/_app" });
+  const { t, relativeTime, formatNumber } = useI18n();
 
   return (
     <div className="space-y-8">
       <header>
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
           <ShieldCheck className="size-3.5" />
-          Settings
+          {t("settings.eyebrow")}
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">控制面与连接</h1>
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">{t("settings.title")}</h1>
         <p className="mt-2 max-w-2xl text-[13px] leading-6 text-muted-foreground">
-          这里不放用户内容。登录、Cloudflare 连接、Agent 访问和导出都从这里管理。
+          {t("settings.description")}
         </p>
       </header>
 
@@ -53,46 +54,50 @@ function SettingsPage() {
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-[13px]">
               <Cloud className="size-4 text-muted-foreground" />
-              Cloudflare connection
+              {t("settings.cloudflare")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between rounded-md border bg-muted/30 p-3">
               <div>
                 <div className="text-[12px] font-medium">
-                  {viewer.demo ? "Demo workspace" : "Connected via Cloudflare OAuth"}
+                  {viewer.demo ? t("settings.demoWorkspace") : t("settings.connectedOauth")}
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                  {viewer.email || "no email"}
+                  {viewer.email || t("settings.noEmail")}
                 </div>
               </div>
               <Badge variant="outline" className="h-5 font-mono text-[9px] uppercase">
-                {viewer.demo ? "demo" : "active"}
+                {viewer.demo ? t("common.demo") : t("common.active")}
               </Badge>
             </div>
 
             <div className="space-y-2 text-[11px] text-muted-foreground">
-              <Row label="OAuth client" value="aaa42658…e4391c" mono />
-              <Row label="Callback" value="/api/auth/callback/cloudflare" mono />
-              <Row label="Data plane" value={viewer.demo ? "memory (demo)" : "D1 / R2 REST"} mono />
-              <Row label="Session" value="30 days · encrypted cookie" mono />
+              <Row label={t("settings.oauthClient")} value="aaa42658…e4391c" mono />
+              <Row label={t("settings.callback")} value="/api/auth/callback/cloudflare" mono />
+              <Row
+                label={t("settings.dataPlane")}
+                value={viewer.demo ? t("settings.memoryDemo") : "D1 / R2 REST"}
+                mono
+              />
+              <Row label={t("settings.session")} value={t("settings.sessionValue")} mono />
             </div>
 
             <div className="flex gap-2">
               <Button
                 size="sm"
                 className="h-8 text-[11px]"
-                onClick={() => toast.message("Cloudflare 重新授权即将接入")}
+                onClick={() => toast.message(t("settings.reconnectToast"))}
               >
-                Reconnect
+                {t("settings.reconnect")}
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 className="h-8 text-[11px]"
-                onClick={() => toast.message("Disconnect 会 revoke token 并清 Cookie")}
+                onClick={() => toast.message(t("settings.disconnectToast"))}
               >
-                Disconnect
+                {t("settings.disconnect")}
               </Button>
             </div>
           </CardContent>
@@ -106,22 +111,25 @@ function SettingsPage() {
           <CardHeader className="pb-2">
             <CardTitle className="flex items-center gap-2 text-[13px]">
               <Database className="size-4 text-muted-foreground" />
-              Vault
+              {t("settings.vault")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Metric label="Items" value={formatNumber(stats.total)} />
-              <Metric label="Notes" value={formatNumber(stats.notes)} />
-              <Metric label="Documents" value={formatNumber(stats.documents + stats.datasets)} />
-              <Metric label="Failed" value={formatNumber(stats.failed)} />
+              <Metric label={t("common.items")} value={formatNumber(stats.total)} />
+              <Metric label={t("common.notes")} value={formatNumber(stats.notes)} />
+              <Metric
+                label={t("common.documents")}
+                value={formatNumber(stats.documents + stats.datasets)}
+              />
+              <Metric label={t("common.failed")} value={formatNumber(stats.failed)} />
             </div>
             <Separator className="my-4" />
             <div className="space-y-2">
-              <Row label="Vault" value="My Vault" />
-              <Row label="Last update" value={relativeTime(stats.lastUpdatedAt)} />
-              <Row label="Schema" value="v0.1 · data only" mono />
-              <Row label="Auth tables" value="none (stateless)" mono />
+              <Row label={t("settings.vault")} value={t("nav.vaultName")} />
+              <Row label={t("settings.lastUpdate")} value={relativeTime(stats.lastUpdatedAt)} />
+              <Row label={t("settings.schema")} value={t("settings.schemaValue")} mono />
+              <Row label={t("settings.authTables")} value={t("settings.noneStateless")} mono />
             </div>
           </CardContent>
         </Card>
@@ -131,20 +139,20 @@ function SettingsPage() {
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-[13px]">
                 <Download className="size-4 text-muted-foreground" />
-                Export
+                {t("settings.export")}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-[11px] leading-5 text-muted-foreground">
-                导出 manifest + items + revisions + blobs + checksums。v1 上限 25MB。
+                {t("settings.exportDescription")}
               </p>
               <Button
                 variant="outline"
                 size="sm"
                 className="h-8 w-full text-[11px]"
-                onClick={() => toast.message("导出队列正在接入 OAuth R2")}
+                onClick={() => toast.message(t("settings.exportToast"))}
               >
-                Request vault export
+                {t("settings.requestExport")}
               </Button>
             </CardContent>
           </Card>
@@ -153,21 +161,21 @@ function SettingsPage() {
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-[13px]">
                 <Search className="size-4 text-muted-foreground" />
-                Search index
+                {t("settings.searchIndex")}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <CheckCircle2 className="size-3.5 text-emerald-600" />
-                FTS5 trigram · Chinese LIKE fallback
+                {t("settings.indexStatus")}
               </div>
               <Button
                 variant="outline"
                 size="sm"
                 className="h-8 w-full text-[11px]"
-                onClick={() => toast.message("索引重建将走 D1 REST")}
+                onClick={() => toast.message(t("settings.rebuildToast"))}
               >
-                Rebuild index
+                {t("settings.rebuild")}
               </Button>
             </CardContent>
           </Card>
@@ -188,6 +196,7 @@ function AgentAccessCard({
     error?: string;
   };
 }) {
+  const { t, relativeTime } = useI18n();
   const router = useRouter();
   const createTokenFn = useServerFn(createAgentToken);
   const revokeTokenFn = useServerFn(revokeAgentToken);
@@ -201,7 +210,7 @@ function AgentAccessCard({
 
   async function create() {
     if (!name.trim()) {
-      toast.error("给 token 起一个名字");
+      toast.error(t("settings.tokenNameRequired"));
       return;
     }
 
@@ -216,28 +225,28 @@ function AgentAccessCard({
       });
       setCreated(result);
       setName("");
-      toast.success("Token 已创建，只显示这一次");
+      toast.success(t("settings.tokenCreated"));
       await router.invalidate();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "创建 token 失败");
+      toast.error(error instanceof Error ? error.message : t("settings.tokenCreateFailed"));
     } finally {
       setCreating(false);
     }
   }
 
   async function revoke(token: AgentTokenRecord) {
-    if (!window.confirm(`撤销 “${token.name}”？使用该 token 的 Agent 会立即失去访问。`)) {
+    if (!window.confirm(t("settings.revokeConfirm", { name: token.name }))) {
       return;
     }
 
     setRevoking(token.id);
     try {
       await revokeTokenFn({ data: { tokenId: token.id } });
-      toast.success("Token 已撤销");
+      toast.success(t("settings.revoked"));
       if (created?.record.id === token.id) setCreated(null);
       await router.invalidate();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "撤销失败");
+      toast.error(error instanceof Error ? error.message : t("settings.revokeFailed"));
     } finally {
       setRevoking(null);
     }
@@ -246,9 +255,9 @@ function AgentAccessCard({
   async function copy(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
-      toast.success(`${label}已复制`);
+      toast.success(t("settings.tokenCopied", { label }));
     } catch {
-      toast.error("复制失败，请手动选择文本");
+      toast.error(t("settings.copyFailed"));
     }
   }
 
@@ -257,27 +266,26 @@ function AgentAccessCard({
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-[13px]">
           <KeyRound className="size-4 text-muted-foreground" />
-          Agent access
+          {t("settings.agentAccess")}
           <Badge variant="outline" className="ml-auto h-5 font-mono text-[9px] uppercase">
-            {agent.demo ? "demo" : "read-only"}
+            {agent.demo ? t("common.demo") : t("common.readOnly")}
           </Badge>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <p className="text-[12px] leading-5 text-muted-foreground">
-          Agent 通过 Looma token 读取；Cloudflare access token 永远不下发客户端。 MCP 只暴露 library
-          / archive，默认不含 workspace 与已删除条目。
+          {t("settings.agentDescription")}
         </p>
 
         {!agent.configured ? (
           <div className="rounded-md border border-dashed p-3">
-            <div className="text-[12px] font-medium">LOOMA_KV 未配置</div>
+            <div className="text-[12px] font-medium">{t("settings.kvMissingTitle")}</div>
             <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-              创建 KV namespace，把 id 写进{" "}
+              {t("settings.kvMissingDescription")}{" "}
               <code className="rounded bg-muted px-1 py-0.5 font-mono text-[10px]">
                 wrangler.jsonc
               </code>{" "}
-              后重新部署。
+              {t("settings.kvMissingSuffix")}
             </p>
             <pre className="mt-2 overflow-x-auto rounded bg-muted/50 p-2 font-mono text-[10px] text-foreground/80">
               wrangler kv namespace create looma-kv
@@ -289,7 +297,7 @@ function AgentAccessCard({
               <Input
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="Token 名称，例如 Cursor"
+                placeholder={t("settings.tokenNamePlaceholder")}
                 maxLength={60}
                 className="h-8 rounded-md text-[12px]"
               />
@@ -298,8 +306,8 @@ function AgentAccessCard({
                 onChange={(event) => setExpiresInDays(Number(event.target.value))}
                 className="h-8 rounded-md border border-input bg-background px-2 text-[11px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <option value={7}>7 天</option>
-                <option value={30}>30 天</option>
+                <option value={7}>{t("settings.sevenDays")}</option>
+                <option value={30}>{t("settings.thirtyDays")}</option>
               </select>
               <Button
                 size="sm"
@@ -307,7 +315,7 @@ function AgentAccessCard({
                 disabled={creating || !name.trim()}
                 onClick={() => void create()}
               >
-                {creating ? "Creating…" : "Create token"}
+                {creating ? t("common.creating") : t("settings.createToken")}
               </Button>
             </div>
 
@@ -318,21 +326,21 @@ function AgentAccessCard({
                 onChange={(event) => setAllowCapture(event.target.checked)}
                 className="size-3.5 accent-foreground"
               />
-              允许采集（capture:create）；MCP 仍需 vault:read
+              {t("settings.allowCapture")}
             </label>
 
             {created ? (
               <div className="space-y-3 rounded-md border border-foreground/15 bg-muted/40 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[12px] font-medium">只显示一次</div>
+                  <div className="text-[12px] font-medium">{t("settings.shownOnce")}</div>
                   <Button
                     variant="outline"
                     size="sm"
                     className="h-7 text-[10px]"
-                    onClick={() => void copy(created.token, "Token ")}
+                    onClick={() => void copy(created.token, t("settings.agentToken"))}
                   >
                     <Copy className="size-3" />
-                    Copy token
+                    {t("settings.copyToken")}
                   </Button>
                 </div>
                 <code className="block break-all rounded bg-background px-2 py-1.5 font-mono text-[10px] leading-5">
@@ -340,7 +348,7 @@ function AgentAccessCard({
                 </code>
                 <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                   <Terminal className="size-3" />
-                  MCP endpoint
+                  {t("settings.mcpEndpoint")}
                   <span className="font-mono text-foreground/80">{agent.mcpUrl}</span>
                 </div>
                 <pre className="overflow-x-auto rounded bg-background p-2 font-mono text-[10px] leading-5 text-foreground/80">
@@ -378,12 +386,12 @@ function AgentAccessCard({
                           null,
                           2,
                         ),
-                        "MCP 配置",
+                        t("settings.copyConfig"),
                       )
                     }
                   >
                     <Copy className="size-3" />
-                    Copy config
+                    {t("settings.copyConfig")}
                   </Button>
                 </div>
               </div>
@@ -393,11 +401,10 @@ function AgentAccessCard({
               <div className="rounded-md border border-dashed p-3">
                 <div className="flex items-center gap-2 text-[12px] font-medium">
                   <span className="size-1.5 rounded-full bg-muted-foreground/40" />
-                  No agent tokens yet
+                  {t("settings.noTokensTitle")}
                 </div>
                 <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                  创建后把 token 放进 MCP 客户端的 Authorization header。Token 只存 hash，
-                  明文不会再次出现。
+                  {t("settings.noTokensDescription")}
                 </p>
               </div>
             ) : (
@@ -421,9 +428,11 @@ function AgentAccessCard({
                         {token.prefix}
                       </div>
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
-                        <span>expires {formatDate(token.expiresAt)}</span>
+                        <span>{t("settings.expires", { date: formatDate(token.expiresAt) })}</span>
                         <span>
-                          last used {token.lastUsedAt ? relativeTime(token.lastUsedAt) : "never"}
+                          {token.lastUsedAt
+                            ? t("settings.lastUsed", { time: relativeTime(token.lastUsedAt) })
+                            : t("settings.never")}
                         </span>
                       </div>
                     </div>
@@ -435,7 +444,7 @@ function AgentAccessCard({
                       onClick={() => void revoke(token)}
                     >
                       <Trash2 className="size-3" />
-                      {revoking === token.id ? "Revoking…" : "Revoke"}
+                      {revoking === token.id ? t("common.revoking") : t("common.revoke")}
                     </Button>
                   </div>
                 ))}
@@ -443,9 +452,7 @@ function AgentAccessCard({
             )}
 
             <p className="text-[10px] leading-4 text-muted-foreground">
-              {agent.demo
-                ? "Demo 模式使用内存 token store；重启开发服务器后 token 失效。"
-                : "Token 与当前浏览器会话绑定；退出登录不会自动撤销，请在这里手动撤销。"}
+              {agent.demo ? t("settings.demoTokenNote") : t("settings.liveTokenNote")}
             </p>
           </>
         )}

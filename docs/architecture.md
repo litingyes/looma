@@ -1,7 +1,7 @@
 ---
 title: Architecture
-description: Looma 的数据边界、请求流和部署形态。
-section: Concepts
+description: Looma's data boundaries, request flow, and deployment shape.
+section: concepts
 order: 20
 ---
 
@@ -9,19 +9,20 @@ order: 20
 
 ```text
 Browser
-├── /docs/*                SSG（构建时预渲染）
+├── /docs/*                SSG (prerendered, English)
+├── /zh/docs/*             SSG (prerendered, Chinese)
 ├── SSR loaders            TanStack server functions
-└── 浏览器交互              Orval client + React Query
+└── Browser interaction    Orval client + React Query
                               │
                               ▼
-src/server.ts（自定义 server entry）
+src/server.ts (custom server entry)
 ├── /api/v1/*              Hono + @hono/zod-openapi
 ├── /api/openapi.json      OpenAPI 3.1
-└── 其他路径                TanStack Start SSR
+└── Other paths            TanStack Start SSR
                               │
                               ▼
-共享 service 层
-├── demo store（DEMO_MODE=1）
+Shared service layer
+├── demo store (DEMO_MODE=1)
 └── live data plane
     ├── Drizzle ORM + official Cloudflare SDK (D1 REST)
     └── R2 object API
@@ -29,31 +30,35 @@ src/server.ts（自定义 server entry）
 
 ## Boundaries
 
-- 没有 auth database。Better Auth 运行在 stateless 模式；session 和 account
-  material 存在加密 cookie 中。
-- 没有中央内容库。Item、Revision 和 Blob 存在用户自己的 D1 / R2。
-- Worker 是 stateless UI/API host，不持久化 Cloudflare access token。
-- Data plane 可替换：`DEMO_MODE=1` 使用内存 workspace；生产默认通过 OAuth
-  访问 Cloudflare REST。D1 查询与 accounts 列表走官方 `cloudflare` SDK；
-  R2 对象走 fetch，因为 R2 要求 key 中的 `/` 原样发送。
-- Cloudflare access token 永远不下发到浏览器。
+- There is no auth database. Better Auth runs in stateless mode; session and
+  account material live in encrypted cookies.
+- There is no central content store. Items, Revisions, and Blobs live in the
+  user's own D1 / R2.
+- The Worker is a stateless UI/API host and does not persist Cloudflare access
+  tokens.
+- The data plane is swappable: `DEMO_MODE=1` uses an in-memory workspace;
+  production reaches Cloudflare REST over OAuth by default. D1 queries and the
+  accounts list go through the official `cloudflare` SDK; R2 objects go through
+  `fetch`, because R2 requires the `/` in keys to be sent as-is.
+- Cloudflare access tokens are never sent to the browser.
 
 ## Runtime topology
 
-`src/server.ts` 是自定义 server entry：
+`src/server.ts` is a custom server entry:
 
-- `/api/v1/*` 和 `/api/openapi.json` 交给 Hono。
-- 其他请求交给 TanStack Start 的 `createStartHandler`，由 Start 处理 SSR 和
-  server functions。
-- `/api/auth/*` 仍是 TanStack server route，交给 Better Auth。
+- `/api/v1/*` and `/api/openapi.json` go to Hono.
+- Every other request goes to TanStack Start's `createStartHandler`, which
+  handles SSR and server functions.
+- `/api/auth/*` is still a TanStack server route, handed to Better Auth.
 
-SSR loader 调用 `src/server/functions.ts` 的 server functions；浏览器 mutation
-调用 `src/lib/api/generated` 里的 Orval 客户端。两者都进入
-`src/server/services/*`，所以认证、workspace 解析和领域逻辑只有一份。
+SSR loaders call the server functions in `src/server/functions.ts`; browser
+mutations call the Orval client in `src/lib/api/generated`. Both go through
+`src/server/services/*`, so authentication, workspace resolution, and domain
+logic live in one place.
 
 ## Request context
 
-`RequestContext` 抽象了两种请求入口：
+`RequestContext` abstracts the two request entry points:
 
 ```ts
 interface RequestContext {
@@ -62,83 +67,98 @@ interface RequestContext {
 }
 ```
 
-- TanStack server function 用 `serverRequestContext()`，set-cookie 走
-  `appendResponseHeader`。
-- Hono 用 `honoRequestContext(c)`，set-cookie 走 `c.header(..., { append: true })`。
-- Cloudflare OAuth token refresh 在两种入口都能写回 Better Auth cookie。
+- TanStack server functions use `serverRequestContext()`, with set-cookie going
+  through `appendResponseHeader`.
+- Hono uses `honoRequestContext(c)`, with set-cookie going through
+  `c.header(..., { append: true })`.
+- Cloudflare OAuth token refresh can write back the Better Auth cookie on both
+  entry points.
 
 ## Data
 
-- D1 表：`vaults`、`sources`、`items`、`revisions`、`blobs`、`relations`、
-  `collections`、`collection_items`、`tags`、`item_tags`、`activities`、
-  `processing_jobs`、`search_documents`、`search_fts`。
-- Revisions 是 append-only，由 SQLite triggers 强制。
-- Revision commit 使用条件 INSERT + CAS batch，冲突不会留下 orphan revision。
-- FTS5 使用 trigram tokenizer；1–2 个字符的 CJK 查询回退到 LIKE。
-- `search_fts` 是虚拟表，不进入 Drizzle schema；继续由原始 SQL 查询。
+- D1 tables: `vaults`, `sources`, `items`, `revisions`, `blobs`, `relations`,
+  `collections`, `collection_items`, `tags`, `item_tags`, `activities`,
+  `processing_jobs`, `search_documents`, `search_fts`.
+- Revisions are append-only, enforced by SQLite triggers.
+- A revision commit uses a conditional INSERT plus a CAS batch, so a conflict
+  never leaves an orphan revision.
+- FTS5 uses the trigram tokenizer; 1–2 character CJK queries fall back to LIKE.
+- `search_fts` is a virtual table and is not expressed in the Drizzle schema;
+  it keeps being queried with raw SQL.
 
 ## Data access
 
-- `src/server/db/schema.ts` 是 Drizzle 类型来源。
-- `src/server/db/d1-adapter.ts` 把 `CloudflareDataPlane` 适配成
-  `drizzle-orm/d1` 需要的 D1 接口。
-- `src/server/cloudflare.ts` 用官方 `cloudflare` SDK 的 tree-shakable client
-  执行 D1 `query`/`batch`，并读取 accounts；D1 请求保持 `maxRetries: 0`，
-  避免重试造成重复写入。
-- R2 对象 I/O 仍用 `fetch`：R2 API 要求 object key 中的 `/` 字面传输，SDK 的
-  path encoder 会把它编码成 `%2F`。
-- 读路径优先 Drizzle；复杂原子写入继续 `plane.batch`，保持 D1 batch 语义。
-- REST transport 上不使用 `db.transaction()`。
+- `src/server/db/schema.ts` is the source of Drizzle types.
+- `src/server/db/d1-adapter.ts` adapts `CloudflareDataPlane` to the D1 interface
+  that `drizzle-orm/d1` expects.
+- `src/server/cloudflare.ts` uses the official `cloudflare` SDK's tree-shakable
+  client to run D1 `query`/`batch` and read accounts; D1 requests keep
+  `maxRetries: 0` so retries cannot cause duplicate writes.
+- R2 object I/O still uses `fetch`: the R2 API requires the `/` in an object key
+  to be sent literally, and the SDK's path encoder would turn it into `%2F`.
+- Read paths prefer Drizzle; complex atomic writes keep using `plane.batch` to
+  preserve D1 batch semantics.
+- `db.transaction()` is not used over the REST transport.
 
 ## Client contract
 
-`src/server/api/routes.ts` 和 `schemas.ts` 是 OpenAPI 的源：
+`src/server/api/routes.ts` and `schemas.ts` are the source of the OpenAPI
+contract:
 
-1. `pnpm api:spec` 生成 `openapi.json`。
-2. `pnpm api:generate` 生成 `src/lib/api/generated`。
-3. 浏览器 mutation 通过自定义 `apiFetch` mutator 调用 `/api/v1`，并返回 Orval
-   期望的 `{ data, status, headers }` envelope。
+1. `pnpm api:spec` generates `openapi.json`.
+2. `pnpm api:generate` generates `src/lib/api/generated`.
+3. Browser mutations call `/api/v1` through the custom `apiFetch` mutator and
+   return the `{ data, status, headers }` envelope Orval expects.
 
-生成物不手改；契约变更后重新生成并运行 `pnpm api:check`。
+Generated output is never hand-edited; regenerate after a contract change and
+run `pnpm api:check`.
 
 ## Docs
 
-`docs/*.md` 同时是仓库文档和站点内容。`src/lib/docs.ts` 用 Vite 的
-`import.meta.glob` 在构建时收集 Markdown，TanStack Start 的 `prerender` 只放行
-`/docs` 和 `/docs/*`，构建产物写到 `dist/client/docs/**`。`pnpm build` 会检查
-每个 Markdown 都有对应的静态 HTML。
+`docs/*.md` is English and `docs/zh/*.md` is Simplified Chinese. `src/lib/docs.ts`
+collects both sets at build time with Vite's `import.meta.glob`, and TanStack
+Start's `prerender` covers `/docs` and `/zh/docs`, writing to
+`dist/client/docs/**` and `dist/client/zh/docs/**`. `pnpm build` checks that
+every Markdown file in both sets has a matching static HTML page.
 
 ## Agent access
 
 ```text
-Settings（浏览器会话）
+Settings (browser session)
   └─ createAgentToken
-       ├─ 读取当前 Cloudflare account / vault
-       ├─ getCloudflareAccessToken（必要时刷新）
-       ├─ 过滤并 seal better-auth.session_* / account_data cookie
+       ├─ read the current Cloudflare account / vault
+       ├─ getCloudflareAccessToken (refresh when needed)
+       ├─ filter and seal better-auth.session_* / account_data cookies
        └─ LOOMA_KV.put(`agent:<id>`, record, 30d)
 
-Agent（Bearer）
-  ├─ POST /mcp 或 GET /api/v1/*
-  ├─ LOOMA_KV.get → 校验 secret hash / expiry / revoked
-  ├─ 解封 cookie jar + 注入 looma_cf(selection)
-  ├─ 复用 getViewer / getWorkspace / getDataPlane
-  ├─ scope + zone 策略（library / archive）
-  └─ 把刷新后的 Set-Cookie 合并回 KV
+Agent (Bearer)
+  ├─ POST /mcp or GET /api/v1/*
+  ├─ LOOMA_KV.get → verify secret hash / expiry / revoked
+  ├─ unseal the cookie jar + inject looma_cf(selection)
+  ├─ reuse getViewer / getWorkspace / getDataPlane
+  ├─ scope + zone policy (library / archive)
+  └─ merge the refreshed Set-Cookie back into KV
 ```
 
-- `LOOMA_KV`（namespace `looma-kv`）只存 token 元数据、secret hash 和加密的浏览器会话快照；不存用户内容。
-- token 是 opaque 字符串 `looma_agent_<id>_<secret>`，服务端只存 hash；明文只显示一次。
-- token 绑定创建时的 Cloudflare account 和 Vault；Agent 不能通过参数切换。
-- REST 的 Bearer 只开放 `vault:read` 与可选 `capture:create`；MCP 永远只读。
-- 本地 `pnpm dev` 没有 Cloudflare Vite Plugin，使用内存 token store；生产走
-  `cloudflare:workers` 的 `LOOMA_KV` binding。
-- 撤销写 `revokedAt` 墓碑；KV 最终一致，跨 colo 传播最多约 60 秒。
+- `LOOMA_KV` (namespace `looma-kv`) stores only token metadata, the secret hash,
+  and an encrypted browser session snapshot; it does not store user content.
+- A token is an opaque string `looma_agent_<id>_<secret>`; the server stores only
+  the hash, and the plaintext is shown once.
+- A token is bound to the Cloudflare account and Vault it was created with; an
+  Agent cannot switch them through parameters.
+- REST Bearer tokens expose only `vault:read` plus optional `capture:create`; MCP
+  is always read-only.
+- Local `pnpm dev` has no Cloudflare Vite Plugin, so it uses an in-memory token
+  store; production uses the `LOOMA_KV` binding from `cloudflare:workers`.
+- Revocation writes a `revokedAt` tombstone; KV is eventually consistent, so
+  cross-colo propagation takes up to about 60 seconds.
 
 ## Auth
 
-- Better Auth `socialProviders.cloudflare`。
-- `offline_access` scope + refresh-token grant 用于长期访问。
-- stateless session 与 account cookie 有效期 30 天；Agent token 复用同一会话。
-- Account selection 存在加密的 `looma_cf` cookie 中，不包含 OAuth token。
-- Cloudflare token 不离开服务端。
+- Better Auth `socialProviders.cloudflare`.
+- `offline_access` scope plus refresh-token grant for long-lived access.
+- Stateless sessions and account cookies are valid for 30 days; Agent tokens
+  reuse the same session.
+- The account selection lives in the encrypted `looma_cf` cookie, which contains
+  no OAuth token.
+- Cloudflare tokens never leave the server.

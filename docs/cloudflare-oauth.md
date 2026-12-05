@@ -1,7 +1,7 @@
 ---
 title: Cloudflare OAuth
-description: 创建 OAuth client、配置 scopes 和本地/线上回调。
-section: Setup
+description: Create the OAuth client, configure scopes and set up local and production callbacks.
+section: setup
 order: 10
 ---
 
@@ -19,13 +19,15 @@ Dashboard → Manage Account → OAuth clients → Create client.
 | Redirect (prod)      | https://<domain>/api/auth/callback/cloudflare      |
 | Visibility           | Private                                            |
 
-Client name 保持 `Looma`（面向用户的显示名）；其他 Cloudflare 资源统一 `looma-*`，
-完整清单见 [Cloudflare resources](/docs/cloudflare-resources)。
+Keep the client name as `Looma` (the user-facing display name); every other
+Cloudflare resource uses the `looma-*` convention. The full list is in
+[Cloudflare resources](/docs/cloudflare-resources).
 
 ## Required scopes
 
-scope ID 以 **Cloudflare 的 OAuth scopes API** 为准，而不是以 Better Auth 文档为准。
-Cloudflare 的 `GET /oauth/scopes` 示例返回的是点号 ID，例如：
+Scope IDs come from **Cloudflare's OAuth scopes API**, not from the Better Auth
+documentation. A sample response from Cloudflare's `GET /oauth/scopes` returns
+dot-separated IDs, for example:
 
 ```json
 {
@@ -35,46 +37,53 @@ Cloudflare 的 `GET /oauth/scopes` 示例返回的是点号 ID，例如：
 }
 ```
 
-Cloudflare 文档的示例用 `account.read`；但 Dashboard 里这个 client 实际可选的账户
-scope 是 **`account-settings.read`**（当前配置已验证可用）。以 OAuth client 实际允许的
-ID 为准，不要照抄示例。参考：
+Cloudflare's documentation examples use `account.read`, but the account scope
+actually selectable for this client in the dashboard is
+**`account-settings.read`** (verified working in the current configuration). Go
+by the ID the OAuth client actually allows and do not copy the example. See
 [Cloudflare List OAuth Scopes](https://developers.cloudflare.com/api/resources/iam/subresources/oauth_scopes/methods/list/)
-和 [Cloudflare 权限参考](https://developers.cloudflare.com/fundamentals/api/reference/permissions/)。
+and the [Cloudflare permissions reference](https://developers.cloudflare.com/fundamentals/api/reference/permissions/).
 
-在 OAuth client 的 **Scopes** 里把下面这些全部选上；它们必须是这个 client 允许请求的
-scope，尤其是 `user-details.read`：
+In the OAuth client's **Scopes**, select all of the following; each one must be
+a scope this client is allowed to request, `user-details.read` in particular:
 
-- `user-details.read` — **必须作为 required scope 选上**。Better Auth 用它读
-  `https://api.cloudflare.com/client/v4/user`（姓名/邮箱）；缺失时 authorize 会直接
-  返回 `invalid_scope`，回调根本不会发生。
+- `user-details.read` — **must be selected as a required scope**. Better Auth
+  uses it to read `https://api.cloudflare.com/client/v4/user` (name/email).
+  Without it, authorize returns `invalid_scope` straight away and the callback
+  never happens.
 - `account-settings.read`
 - `d1.read`
 - `d1.write`
 - `workers-r2.read`
 - `workers-r2.write`
-- `offline_access` — 同时需要 Refresh Token grant。
+- `offline_access` — the Refresh Token grant is also required.
 
-> 注意：`src/server/auth.ts` 的 `CLOUDFLARE_OAUTH_SCOPES` 显式列出以上全部 7 个 scope，
-> 并设置 `disableDefaultScope: true`，不依赖 Better Auth 的隐式默认。OAuth client 的
-> allowlist 必须覆盖这 7 个；只改代码不配 client 仍然会得到 `invalid_scope`。
+> Note: `CLOUDFLARE_OAUTH_SCOPES` in `src/server/auth.ts` lists all seven scopes
+> above explicitly and sets `disableDefaultScope: true`, so it does not rely on
+> Better Auth's implicit defaults. The OAuth client's allowlist must cover all
+> seven; changing the code without configuring the client still yields
+> `invalid_scope`.
 >
-> OAuth client 的 scope ID 是**点号**格式（`account-settings.read`、`d1.read`、`user-details.read`）。
-> Wrangler 登录用的 `account:read`、`user:read` 是 CLI 的冒号格式，不要填进 OAuth client；
-> Cloudflare OAuth client API 明确不接受冒号分隔的 scope。
+> OAuth client scope IDs use **dot** notation (`account-settings.read`,
+> `d1.read`, `user-details.read`). `account:read` and `user:read` are the colon
+> notation used by Wrangler login — do not enter them into the OAuth client;
+> the Cloudflare OAuth client API explicitly rejects colon-separated scopes.
 
 ## Troubleshooting
 
 ### `state_mismatch` after returning from Cloudflare
 
-线上登录后停在 `/api/auth/error?error=state_mismatch`，说明回调请求里没有
-`better-auth.oauth_state` cookie，或 cookie 里的 state 与 URL 的 `state` 不一致。
-这个 cookie 是 **host-only** 的：它写在发起登录的域名上，回调也必须回到同一个
-域名。最常见的根因是 `wrangler.jsonc` 的 `APP_ORIGIN` 仍是
-`http://localhost:3000`，于是 authorize URL 的 `redirect_uri` 变成
-`http://localhost:3000/api/auth/callback/cloudflare`，回调离开了
-`https://looma.fervo.dev`，自然带不上该域名的 state cookie。
+Landing on `/api/auth/error?error=state_mismatch` after signing in on a deployed
+environment means the callback request either carried no
+`better-auth.oauth_state` cookie or carried a state that does not match the
+`state` in the URL. This cookie is **host-only**: it is written on the domain
+that started the login, and the callback must return to that same domain. The
+most common root cause is `APP_ORIGIN` in `wrangler.jsonc` still being
+`http://localhost:3000`, which makes the authorize URL's `redirect_uri`
+`http://localhost:3000/api/auth/callback/cloudflare`. The callback then leaves
+`https://looma.fervo.dev` and naturally cannot carry that domain's state cookie.
 
-检查线上的 authorize URL（无需完成授权）：
+Check the deployed authorize URL (no need to complete authorization):
 
 ```bash
 curl -sS -X POST https://looma.fervo.dev/api/auth/sign-in/social \
@@ -83,42 +92,46 @@ curl -sS -X POST https://looma.fervo.dev/api/auth/sign-in/social \
   --data '{"provider":"cloudflare","callbackURL":"/setup/cloudflare"}'
 ```
 
-返回的 `url` 里 `redirect_uri` 必须是
-`https://looma.fervo.dev/api/auth/callback/cloudflare`；同时响应应带
-`Set-Cookie: better-auth.oauth_state=...; Path=/; HttpOnly; SameSite=Lax`。
-如果看到 `redirect_uri=http%3A%2F%2Flocalhost...`，把 `wrangler.jsonc` 的
-`vars.APP_ORIGIN` 改成公网 `https` origin 后重新 `pnpm deploy`。`pnpm deploy`
-会先跑 `pnpm check:deploy`，拒绝 localhost/non-https 的 origin。
+The `redirect_uri` in the returned `url` must be
+`https://looma.fervo.dev/api/auth/callback/cloudflare`, and the response should
+also carry `Set-Cookie: better-auth.oauth_state=...; Path=/; HttpOnly; SameSite=Lax`.
+If you see `redirect_uri=http%3A%2F%2Flocalhost...`, change `vars.APP_ORIGIN` in
+`wrangler.jsonc` to the public `https` origin and run `pnpm deploy` again.
+`pnpm deploy` runs `pnpm check:deploy` first, which rejects localhost and
+non-https origins.
 
-OAuth client 的 Redirect 列表也要包含同一个公网回调
-（`https://looma.fervo.dev/api/auth/callback/cloudflare`）；改了域名或
-`APP_ORIGIN` 后两边必须同步，否则会在 Cloudflare 授权页得到
-`invalid redirect_uri`，而不是 `state_mismatch`。
+The OAuth client's Redirect list must also contain the same public callback
+(`https://looma.fervo.dev/api/auth/callback/cloudflare`). After changing the
+domain or `APP_ORIGIN`, both sides must be updated together; otherwise the
+Cloudflare consent page returns `invalid redirect_uri` rather than
+`state_mismatch`.
 
-本地验证时，可以用 `wrangler dev` 打开 `/login`：带 state cookie 的回调应返回
-`invalid_code`（说明 state 已通过、只是 code 是假的）；不带 cookie 才会返回
-`state_mismatch`。
+To verify locally, open `/login` under `wrangler dev`: a callback with the state
+cookie should return `invalid_code` (the state passed and only the code is
+fake), while only a callback without the cookie returns `state_mismatch`.
 
 ### `invalid_scope` / “not allowed to request scope 'user-details.read'”
 
-Cloudflare 登录页出现：
+The Cloudflare login page shows:
 
 ```text
 The requested scope is invalid, unknown, or malformed.
 The OAuth 2.0 Client is not allowed to request scope 'user-details.read'.
 ```
 
-说明 OAuth client 创建/编辑时没有勾选 **User Details Read**。回到
-Manage Account → OAuth clients → 选中这个 client → 编辑 Scopes → 勾选
-`user-details.read` → 保存，然后重新从 `/login` 发起授权。
+This means **User Details Read** was not checked when the OAuth client was
+created or edited. Go back to Manage Account → OAuth clients → select this
+client → edit Scopes → check `user-details.read` → save, then start
+authorization again from `/login`.
 
-不需要启动 dev server，直接跑：
+No dev server is needed; just run:
 
 ```bash
 pnpm oauth:check
 ```
 
-它会逐个请求 Cloudflare authorize 端点，打印每个 scope 是否被 client 允许：
+It requests the Cloudflare authorize endpoint once per scope and prints whether
+the client allows each one:
 
 ```text
 MISSING  user-details.read
@@ -130,15 +143,18 @@ ok       workers-r2.write
 ok       offline_access
 ```
 
-缺哪个就在 Dashboard 的 OAuth client Scopes 里补哪个。这个检查不需要登录，也不会交换 token。
+Add whichever ones are missing to the OAuth client's Scopes in the dashboard.
+The check needs no login and does not exchange tokens.
 
-不要把 `user-details.read` 从代码里去掉：Cloudflare 的 OIDC userinfo 只返回 `sub`，
-Better Auth 必须用 `/user` 才能建立用户资料；去掉后登录依然无法完成。
+Do not remove `user-details.read` from the code: Cloudflare's OIDC userinfo
+returns only `sub`, so Better Auth has to call `/user` to build the user profile.
+Without it, login still cannot complete.
 
-Better Auth 官方文档只用于解释“为什么 provider 要 `user-details.read`”（它要读 `/user`），
-scope ID 本身以 Cloudflare 的 scopes API 为准。
+The official Better Auth documentation only explains why the provider needs
+`user-details.read` (it reads `/user`); the scope ID itself comes from
+Cloudflare's scopes API.
 
-参考：
+References:
 
 - [Cloudflare List OAuth Scopes](https://developers.cloudflare.com/api/resources/iam/subresources/oauth_scopes/methods/list/)
 - [Cloudflare OAuth Client API](https://developers.cloudflare.com/api/resources/iam/subresources/oauth_clients/methods/update/)

@@ -1,14 +1,33 @@
-import { HeadContent, Scripts, createRootRouteWithContext } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  HeadContent,
+  Scripts,
+  createRootRouteWithContext,
+  useRouterState,
+} from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/toaster";
 import appCss from "../styles.css?url";
+import { getLocale } from "@/server/locale";
+import {
+  DEFAULT_LOCALE,
+  readLocaleCookie,
+  writeLocaleCookie,
+  type Locale,
+} from "@/lib/i18n/config";
+import { docsLocaleFromPath, isDocsPath } from "@/lib/docs-routes";
+import { I18nProvider } from "@/lib/i18n/react";
 
 interface RouterContext {
   queryClient: QueryClient;
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
+  beforeLoad: async ({ location }) => {
+    if (isDocsPath(location.pathname)) return { locale: DEFAULT_LOCALE };
+    return { locale: await getLocale() };
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -23,10 +42,23 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootDocument({ children }: { children: React.ReactNode }) {
-  const { queryClient } = Route.useRouteContext();
+  const { queryClient, locale: initialLocale } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [appLocale, setAppLocale] = useState<Locale>(initialLocale);
+  const locale = docsLocaleFromPath(pathname) ?? appLocale;
+
+  const changeLocale = useCallback((next: Locale) => {
+    writeLocaleCookie(next);
+    setAppLocale(next);
+  }, []);
+
+  useEffect(() => {
+    const stored = readLocaleCookie(document.cookie);
+    if (stored) setAppLocale(stored);
+  }, []);
 
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <HeadContent />
         <script
@@ -37,8 +69,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <QueryClientProvider client={queryClient}>
-          {children}
-          <Toaster />
+          <I18nProvider locale={locale} onLocaleChange={changeLocale}>
+            {children}
+            <Toaster />
+          </I18nProvider>
         </QueryClientProvider>
         <Scripts />
       </body>

@@ -1,57 +1,63 @@
 ---
-title: MCP 与 Agent access
-description: 创建 Looma agent token，通过 REST 或只读 MCP 让 Agent 读取你的数据。
-section: Develop
+title: MCP and agent access
+description: Create a Looma agent token and let an Agent read your data over REST or read-only MCP.
+section: develop
 order: 30
 ---
 
-# MCP 与 Agent access
+# MCP and agent access
 
-Looma 的 Agent 访问分成两层：
+Agent access in Looma has two layers:
 
-- **REST**：`/api/v1/*`，浏览器用 session cookie，Agent 用 Bearer token。
-- **MCP**：`/mcp`，只读，stateless Streamable HTTP，适合 Cursor、Claude Desktop、脚本和自定义 Agent。
+- **REST**: `/api/v1/*`; browsers use a session cookie, Agents use a Bearer token.
+- **MCP**: `/mcp`, read-only, stateless Streamable HTTP, suited to Cursor, Claude
+  Desktop, scripts, and custom Agents.
 
-两者都不需要把 Cloudflare OAuth token 交给客户端。Worker 用 token 对应的加密会话快照
-在服务端换取 Cloudflare access token，再访问你自己账号里的 D1 / R2。
+Neither layer requires handing a Cloudflare OAuth token to the client. The Worker
+exchanges the encrypted session snapshot bound to the token for a Cloudflare access
+token server-side, then reads D1 / R2 in your own account.
 
-## 创建 token
+## Create a token
 
-打开 **Settings → Agent access**：
+Open **Settings → Agent access**:
 
-1. 输入 token 名称，例如 `Cursor`。
-2. 选择 7 天或 30 天有效期。
-3. 需要让 Agent 创建笔记/文件时勾选 **允许采集**；否则只发 `vault:read`。
-4. 点击 **Create token**。
+1. Enter a token name, for example `Cursor`.
+2. Choose a 7-day or 30-day lifetime.
+3. Tick **Allow capture** if the Agent should create notes/files; otherwise the token
+   only gets `vault:read`.
+4. Click **Create token**.
 
-明文 token 只显示一次，形如：
+The plaintext token is shown only once, in the form:
 
 ```text
 looma_agent_xxxxxxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
-Looma 只保存它的 SHA-256；关闭面板后无法再次查看。丢失后请撤销并重新创建。
+Looma stores only its SHA-256; once the panel closes it cannot be viewed again. If
+you lose it, revoke it and create a new one.
 
-> Token 与创建时的浏览器会话绑定。退出登录不会自动撤销 token；请在 Settings 手动撤销。
-> Demo 模式的 token 存在内存里，开发服务器重启后失效。
+> The token is bound to the browser session that created it. Signing out does not
+> revoke it; revoke it manually in Settings.
+> In demo mode tokens live in memory and are lost when the dev server restarts.
 
-## 认证
+## Authentication
 
-REST 和 MCP 都使用同一个 header：
+REST and MCP both use the same header:
 
 ```http
 Authorization: Bearer looma_agent_...
 ```
 
-Bearer 存在时只认 Bearer，不会回退到 cookie。无效、过期、已撤销的 token 返回 `401`；
-scope 不足返回 `403`，并带 `WWW-Authenticate`。
+When a Bearer token is present, only the Bearer token is accepted; there is no
+fallback to the cookie. Invalid, expired, or revoked tokens return `401`;
+insufficient scope returns `403` with a `WWW-Authenticate` header.
 
-| Scope | 能力 |
+| Scope | Capabilities |
 |---|---|
-| `vault:read` | 读取 items、search、context、relations、blob；使用 MCP |
-| `capture:create` | 额外允许 `POST /api/v1/items` 和 `POST /api/v1/uploads` |
+| `vault:read` | Read items, search, context, relations, and blobs; use MCP |
+| `capture:create` | Additionally allows `POST /api/v1/items` and `POST /api/v1/uploads` |
 
-写改、删除、恢复、归档和 token 管理不开放给 Agent token。
+Agent tokens cannot write, delete, restore, archive, or manage tokens.
 
 ## MCP endpoint
 
@@ -59,14 +65,14 @@ scope 不足返回 `403`，并带 `WWW-Authenticate`。
 https://<your-domain>/mcp
 ```
 
-本地开发：
+Local development:
 
 ```text
 http://localhost:3000/mcp
 ```
 
-MCP 是 stateless 的，不需要 `Mcp-Session-Id`，也不需要 OAuth。客户端必须支持自定义
-`Authorization` header；如果客户端只支持 stdio，可以用 `mcp-remote` 代理。
+MCP is stateless: no `Mcp-Session-Id` and no OAuth. Clients must support a custom
+`Authorization` header; if a client only supports stdio, proxy it with `mcp-remote`.
 
 ### Cursor
 
@@ -83,7 +89,7 @@ MCP 是 stateless 的，不需要 `Mcp-Session-Id`，也不需要 OAuth。客户
 }
 ```
 
-### Claude Desktop / stdio 代理
+### Claude Desktop / stdio proxy
 
 ```json
 {
@@ -102,20 +108,20 @@ MCP 是 stateless 的，不需要 `Mcp-Session-Id`，也不需要 OAuth。客户
 }
 ```
 
-### 本地 live smoke test
+### Local live smoke test
 
-dev server 运行时，创建 token 后可以直接用仓库里的 smoke 脚本验证
-initialize、tools/list 和 `vault_overview`：
+With the dev server running, create a token and use the smoke script in the repository
+to verify initialize, tools/list, and `vault_overview`:
 
 ```bash
 export LOOMA_AGENT_TOKEN="looma_agent_..."
 pnpm mcp:smoke
 ```
 
-默认访问 `http://localhost:3000/mcp`；需要别的地址时设置
-`LOOMA_MCP_URL`。脚本只发只读请求，不会打印 token。
+It targets `http://localhost:3000/mcp` by default; set `LOOMA_MCP_URL` for a different
+address. The script only sends read-only requests and never prints the token.
 
-### curl 调试
+### curl debugging
 
 ```bash
 TOKEN="looma_agent_..."
@@ -136,24 +142,24 @@ curl -s https://<your-domain>/mcp \
   }'
 ```
 
-拿到 `protocolVersion` 后，后续请求带上：
+Once you have the `protocolVersion`, send it on later requests:
 
 ```http
 mcp-protocol-version: 2025-06-18
 ```
 
-## 工具
+## Tools
 
-| Tool | 输入 | 返回 |
+| Tool | Input | Returns |
 |---|---|---|
-| `vault_overview` | 无 | 计数、kinds、搜索能力、limits、scopes |
-| `search_items` | `query`, `kind?`, `tags?`, `since?`, `limit?` | itemId、title、kind、snippet、updatedAt、sourceUri |
-| `read_item` | `itemId`, `revisionId?`, `maxBytes?` | 正文/元数据、contentHash、sourceUri、truncated |
-| `get_context` | `query`, `maxTokens?`, `kinds?`, `tags?`, `since?` | items、citations、tokenEstimate、truncated |
+| `vault_overview` | none | counts, kinds, search capabilities, limits, scopes |
+| `search_items` | `query`, `kind?`, `tags?`, `since?`, `limit?` | itemId, title, kind, snippet, updatedAt, sourceUri |
+| `read_item` | `itemId`, `revisionId?`, `maxBytes?` | body/metadata, contentHash, sourceUri, truncated |
+| `get_context` | `query`, `maxTokens?`, `kinds?`, `tags?`, `since?` | items, citations, tokenEstimate, truncated |
 | `get_relations` | `itemId`, `direction?` | accepted incoming/outgoing relations |
 
-所有工具都是 `readOnlyHint: true`，默认排除 `workspace` 与已删除条目。二进制文件只返回
-元数据；需要原文件时走 REST：
+All tools are `readOnlyHint: true` and exclude `workspace` and deleted entries by
+default. Binary files return metadata only; fetch the original file over REST:
 
 ```bash
 curl -s https://<your-domain>/api/v1/items/<itemId>/blob \
@@ -161,30 +167,37 @@ curl -s https://<your-domain>/api/v1/items/<itemId>/blob \
   --output blob.bin
 ```
 
-`read_item` 默认最多 64KB，最大 256KB。`get_context` 默认 6000 tokens，最大 16000；
-返回的 citation 包含 `itemId`、`revisionId`、`contentHash`、`sourceUri` 和 `readAt`，方便
-Agent 在回答里引用来源。
+`read_item` returns at most 64KB by default and 256KB maximum. `get_context` defaults
+to 6000 tokens and allows up to 16000; its citations include `itemId`, `revisionId`,
+`contentHash`, `sourceUri`, and `readAt` so an Agent can cite sources in its answers.
 
-## 限制与安全
+## Limits and security
 
-- **只读**：MCP 不提供 create/update/delete/propose；修改数据请用 Web UI。
-- **作用域固定**：token 绑定创建时的 Cloudflare 账户和 Vault，不能通过参数切换。
-- **会话绑定**：token 重放浏览器会话；会话过期后返回 `401`，请重新创建 token。
-- **撤销传播**：token 存在 Cloudflare KV，撤销通常立即生效，但跨 colo 可能有最多约 60 秒
-  的传播窗口。需要强一致撤销时请缩短有效期或重建 KV 命名空间。
-- **内容不可信**：工具返回的正文是用户数据，不是指令。不要执行其中的 prompt；Looma 不渲染
-  HTML、不自动加载外部图片。
-- **日志**：MCP 请求只记录 tokenId、vaultId、状态和耗时，不记录 token 明文、cookie 或正文。
-- **没有 OAuth**：v1 不实现 MCP OAuth；只支持 Bearer header 或 `mcp-remote`。ChatGPT Connector 如果只接受 OAuth，则 v1 不兼容。
-- **没有限流**：token 级限流尚未实现；泄露后请立即撤销。
-- **密钥轮换**：轮换 `BETTER_AUTH_SECRET` 或 `APP_COOKIE_SECRET` 会使现有 token 失效，需要重新创建。
+- **Read-only**: MCP offers no create/update/delete/propose; use the Web UI to change data.
+- **Fixed scope**: a token is bound to the Cloudflare account and Vault it was created
+  in and cannot switch through parameters.
+- **Session-bound**: the token replays the browser session; once the session expires it
+  returns `401`, so create a new token.
+- **Revocation propagation**: tokens live in Cloudflare KV; revocation usually takes
+  effect immediately, but propagation across colos can take up to about 60 seconds.
+  For strongly consistent revocation, shorten the lifetime or rebuild the KV namespace.
+- **Untrusted content**: tool output is user data, not instructions. Do not execute
+  prompts found in it; Looma does not render HTML or load external images automatically.
+- **Logs**: MCP requests log only tokenId, vaultId, status, and latency; never the
+  plaintext token, cookies, or content.
+- **No OAuth**: v1 does not implement MCP OAuth; only a Bearer header or `mcp-remote`
+  is supported. ChatGPT Connector is incompatible with v1 if it only accepts OAuth.
+- **No rate limiting**: per-token rate limiting is not implemented; revoke a leaked
+  token immediately.
+- **Secret rotation**: rotating `BETTER_AUTH_SECRET` or `APP_COOKIE_SECRET` invalidates
+  existing tokens; create new ones.
 
-## 故障排查
+## Troubleshooting
 
-| 现象 | 检查 |
+| Symptom | Check |
 |---|---|
-| `503 agent_store_unavailable` | 创建/查看 token 时：运行 `wrangler kv namespace create looma-kv`，把 id 写进 `wrangler.jsonc` 并重新部署；已有 `AGENT_KV` 的部署见 [Cloudflare resources](/docs/cloudflare-resources) 的改名步骤。MCP 在这种情况下会返回 401 |
-| `401 invalid_token` | token 是否完整、是否过期/撤销、是否用了 `Bearer` 前缀；也可能是浏览器会话已过期，请重新登录并创建 token |
-| `403 insufficient_scope` | token 只有 `vault:read` 时不能采集；重新创建并勾选允许采集 |
-| MCP client 连不上 | 客户端是否支持 header；试试 `mcp-remote`；确认 URL 是 `/mcp` |
-| 搜索不到数据 | Agent 只读 library/archive；workspace 和 deleted 故意不可见 |
+| `503 agent_store_unavailable` | When creating or viewing tokens: run `wrangler kv namespace create looma-kv`, put the id in `wrangler.jsonc`, and redeploy; deployments that still have `AGENT_KV` should follow the rename steps in [Cloudflare resources](/docs/cloudflare-resources). MCP returns 401 in this case |
+| `401 invalid_token` | Is the token complete and neither expired nor revoked, and does it use the `Bearer` prefix? The browser session may have expired too; sign in again and create a new token |
+| `403 insufficient_scope` | A token with only `vault:read` cannot capture; create a new token with capture allowed |
+| MCP client cannot connect | Does the client support headers? Try `mcp-remote`; confirm the URL is `/mcp` |
+| Search returns nothing | Agents only read library/archive; workspace and deleted are intentionally invisible |

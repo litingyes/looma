@@ -126,7 +126,7 @@ function sourceFromRow(row: ItemRow): SourceRef {
   const label =
     (typeof metadata.label === "string" && metadata.label) ||
     row.source_domain ||
-    (type === "manual" ? "Manual capture" : type.replace("_", " "));
+    type.replace("_", " ");
   return {
     type: ["manual", "browser_capture", "file_upload", "api"].includes(type) ? type : "manual",
     label,
@@ -437,9 +437,9 @@ export async function getLiveInbox(
     jobs: jobs.map((job) => ({
       id: job.id,
       itemId: job.item_id ?? "",
-      title: job.title ?? "Processing item",
+      title: job.title ?? "",
       status: (job.status === "succeeded" ? "processing" : job.status) as InboxJob["status"],
-      message: job.error_message ?? (job.status === "processing" ? "处理中" : undefined),
+      message: job.error_message ?? undefined,
       createdAt: Number(job.created_at),
     })),
     recent,

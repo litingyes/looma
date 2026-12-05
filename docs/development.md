@@ -1,7 +1,7 @@
 ---
 title: Development
-description: 工具链、目录约定、生成脚本和提交前检查。
-section: Development
+description: Toolchain, directory layout, generated code, and pre-commit checks.
+section: development
 order: 10
 ---
 
@@ -9,42 +9,60 @@ order: 10
 
 ## Toolchain
 
-- `pnpm dev` / `pnpm build`：Vite 8。
-- `vp check` / `vp lint` / `vp fmt`：Vite+ 1.8。
-- `pnpm test`：Node test runner + `tsx`。
-- pnpm 配置只放在 `pnpm-workspace.yaml`，不要新增 `.npmrc`。
+- `pnpm dev` / `pnpm build`: Vite 8.
+- `vp check` / `vp lint` / `vp fmt`: Vite+ 1.8.
+- `pnpm test`: Node test runner + `tsx`.
+- Keep pnpm configuration in `pnpm-workspace.yaml`; do not add `.npmrc`.
 
 ## Layout
 
 ```text
 src/
-├── components/           UI 与业务组件
+├── components/           UI and product components
 ├── lib/
 │   ├── api/              Orval mutator + generated client
 │   └── query-client.ts   React Query client
-├── routes/               TanStack Router 文件路由
+├── routes/               TanStack Router file routes
 ├── server/
-│   ├── api/              Hono /api/v1 与 OpenAPI
+│   ├── api/              Hono /api/v1 and OpenAPI
 │   ├── db/               Drizzle schema + D1 adapter
-│   ├── services/         共享业务逻辑
-│   └── functions.ts      SSR loader 的 server functions
-└── server.ts             自定义 server entry
+│   ├── services/         shared business logic
+│   └── functions.ts      server functions for SSR loaders
+└── server.ts             custom server entry
 ```
 
 ## Conventions
 
-- SSR loader 走 server functions；浏览器 mutation 走 Orval 生成的客户端。
-- API 契约以 `src/server/api/routes.ts` 和 `schemas.ts` 为源，生成物不要手改。
-- 新读代码优先使用 Drizzle；复杂原子写入继续使用 `plane.batch`。
-- 用户内容、revision 和 blob 只存在用户自己的 D1/R2。
-- Cloudflare 资源统一 `looma-<role>`，Worker 为 `looma`；binding 统一 `LOOMA_*`。新增资源前先更新 [Cloudflare resources](/docs/cloudflare-resources)。
+- SSR loaders go through server functions; browser mutations go through the
+  Orval-generated client.
+- `src/server/api/routes.ts` and `schemas.ts` are the source of the API contract;
+  do not hand-edit generated output.
+- Prefer Drizzle for new read paths; keep using `plane.batch` for complex atomic
+  writes.
+- User content, revisions, and blobs live only in the user's own D1/R2.
+- Cloudflare resources follow `looma-<role>`, the Worker is `looma`, and bindings
+  follow `LOOMA_*`. Update [Cloudflare resources](/docs/cloudflare-resources)
+  before adding a resource.
+
+## Localization
+
+- English is the default locale. Simplified Chinese is remembered in the
+  `looma-locale` cookie, which app pages read during SSR.
+- Message dictionaries live in `src/lib/i18n/messages/` as `en.ts` and `zh-CN.ts`;
+  both dictionaries must expose the same keys.
+- `docs/*.md` holds the English docs and `docs/zh/*.md` holds the Simplified Chinese
+  docs; internal links use the matching `/docs` or `/zh/docs` prefix.
+- `tests/i18n.test.ts` and `tests/docs-locales.test.ts` guard locale parity, and the
+  docs check in `pnpm build` verifies the prerendered pages for both languages.
+- Update both dictionaries when you change copy, and ship both languages when you
+  add or edit a doc.
 
 ## Generated code
 
 ```bash
-pnpm api:spec      # 生成 openapi.json
-pnpm api:generate  # 生成 src/lib/api/generated
-pnpm api:check     # 检查生成物是否干净
+pnpm api:spec      # openapi.json
+pnpm api:generate  # src/lib/api/generated
+pnpm api:check     # fail on drifted generated output
 ```
 
 ## Before commit

@@ -2,7 +2,8 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { ArrowRight, Search as SearchIcon, SlidersHorizontal } from "lucide-react";
 import { searchItems } from "@/server/functions";
-import { relativeTime } from "@/lib/format";
+import type { MessageKey } from "@/lib/i18n/messages/en";
+import { useI18n } from "@/lib/i18n/react";
 import { KindBadge } from "@/components/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,10 +18,18 @@ export const Route = createFileRoute("/_app/search")({
   component: SearchPage,
 });
 
+const suggestions: MessageKey[] = [
+  "search.suggestion.cloudflare",
+  "search.suggestion.agent",
+  "search.suggestion.mcp",
+  "search.suggestion.d1",
+];
+
 function SearchPage() {
   const { q } = Route.useSearch();
   const data = Route.useLoaderData();
   const navigate = useNavigate();
+  const { t, relativeTime } = useI18n();
   const [query, setQuery] = useState(q);
 
   function submit(event: React.FormEvent) {
@@ -33,13 +42,11 @@ function SearchPage() {
       <header className="max-w-2xl">
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
           <SearchIcon className="size-3.5" />
-          Search
+          {t("search.eyebrow")}
         </div>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">
-          找到原始数据，而不是一段答案
-        </h1>
+        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">{t("search.title")}</h1>
         <p className="mt-2 text-[13px] leading-6 text-muted-foreground">
-          标题、正文、标签和来源一起搜。结果保留来源和 Revision，方便 Agent 引用。
+          {t("search.description")}
         </p>
 
         <form onSubmit={submit} className="relative mt-6">
@@ -47,7 +54,7 @@ function SearchPage() {
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索 Cloudflare、D1、个人数据…"
+            placeholder={t("search.placeholder")}
             className="h-12 rounded-md bg-card pl-10 pr-24 text-[14px] shadow-none"
             autoFocus
           />
@@ -56,30 +63,33 @@ function SearchPage() {
             size="sm"
             className="absolute right-1.5 top-1/2 h-8 -translate-y-1/2 text-[11px]"
           >
-            Search
+            {t("search.button")}
           </Button>
         </form>
 
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {["Cloudflare", "Agent", "中文检索", "产品边界"].map((suggestion) => (
-            <button
-              key={suggestion}
-              type="button"
-              onClick={() => {
-                setQuery(suggestion);
-                void navigate({ to: "/search", search: { q: suggestion } });
-              }}
-              className="rounded-full border bg-background px-2.5 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
-            >
-              {suggestion}
-            </button>
-          ))}
+          {suggestions.map((key) => {
+            const suggestion = t(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setQuery(suggestion);
+                  void navigate({ to: "/search", search: { q: suggestion } });
+                }}
+                className="rounded-full border bg-background px-2.5 py-1 font-mono text-[10px] text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
+              >
+                {suggestion}
+              </button>
+            );
+          })}
         </div>
       </header>
 
       <div className="flex items-center justify-between border-y border-border py-2.5">
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-          <span>{data.items.length} results</span>
+          <span>{t("search.results", { count: data.items.length })}</span>
           {q ? (
             <>
               <span className="text-border">/</span>
@@ -89,15 +99,15 @@ function SearchPage() {
         </div>
         <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-[10px] text-muted-foreground">
           <SlidersHorizontal className="size-3" />
-          Filters
+          {t("search.filters")}
         </Button>
       </div>
 
       {data.items.length === 0 ? (
         <div className="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed text-center">
           <SearchIcon className="size-5 text-muted-foreground/50" />
-          <p className="mt-3 text-[13px] font-medium">没有找到“{q}”</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">试试更短的关键词，或换成标签。</p>
+          <p className="mt-3 text-[13px] font-medium">{t("search.emptyTitle", { query: q })}</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{t("search.emptyDescription")}</p>
         </div>
       ) : (
         <div className="divide-y divide-border overflow-hidden rounded-md border bg-card">

@@ -14,7 +14,7 @@ UI and API host that acts with your OAuth token.
 - Hono + `@hono/zod-openapi` for `/api/v1`
 - Orval + TanStack Query generated client
 - Drizzle ORM + the official Cloudflare TypeScript SDK over the D1 REST API
-- Static docs site at `/docs`
+- Static docs site: English at `/docs`, Simplified Chinese at `/zh/docs`
 
 ## Run locally
 
@@ -27,29 +27,38 @@ pnpm dev
 `DEMO_MODE=1` in `.env.local` lets you browse and mutate an in-memory workspace
 without OAuth. File upload still needs live D1/R2.
 
+## Localization
+
+English is the default locale. The header language switch stores `looma-locale`;
+app pages read that cookie during SSR, while the docs site uses `/docs` (English)
+and `/zh/docs` (Simplified Chinese) so both versions are static and indexable.
+UI messages live in `src/lib/i18n/messages/`; `pnpm test` checks dictionary parity
+and docs locale coverage.
+
 ## Toolchain
 
 `pnpm dev` / `pnpm build` use Vite 8. `vp check` / `vp lint` / `vp fmt` use Vite+ 1.8.
 pnpm settings live in `pnpm-workspace.yaml`; there is no project `.npmrc`.
 
-| Command                  | Purpose                                |
-| ------------------------ | -------------------------------------- |
-| `pnpm dev`               | Vite dev server                        |
-| `pnpm build`             | Build the Worker and prerender `/docs` |
-| `pnpm test`              | Node test runner (`tsx`)               |
-| `pnpm api:spec`          | Generate `openapi.json`                |
-| `pnpm api:generate`      | Generate the Orval client              |
-| `pnpm api:check`         | Fail if generated API files drift      |
-| `pnpm oauth:check`       | Preflight the local Cloudflare scopes  |
-| `pnpm db:generate`       | Generate a Drizzle schema diff         |
-| `pnpm db:migrate:local`  | Apply D1 migrations locally            |
-| `pnpm db:migrate:remote` | Apply D1 migrations remotely           |
+| Command                  | Purpose                                          |
+| ------------------------ | ------------------------------------------------ |
+| `pnpm dev`               | Vite dev server                                  |
+| `pnpm build`             | Build the Worker and prerender both docs locales |
+| `pnpm test`              | Node test runner (`tsx`)                         |
+| `pnpm api:spec`          | Generate `openapi.json`                          |
+| `pnpm api:generate`      | Generate the Orval client                        |
+| `pnpm api:check`         | Fail if generated API files drift                |
+| `pnpm oauth:check`       | Preflight the local Cloudflare scopes            |
+| `pnpm db:generate`       | Generate a Drizzle schema diff                   |
+| `pnpm db:migrate:local`  | Apply D1 migrations locally                      |
+| `pnpm db:migrate:remote` | Apply D1 migrations remotely                     |
 
 ## Architecture
 
 ```text
 Browser
-├── /docs/*                SSG (prerendered at build)
+├── /docs/*                SSG (prerendered at build, English)
+├── /zh/docs/*             SSG (prerendered at build, Chinese)
 ├── SSR loaders            TanStack server functions
 └── browser mutations      Orval client + React Query
                               │
@@ -177,3 +186,4 @@ Worker. `pnpm deploy` runs `pnpm build` first, so always deploy through it.
 - Read-only `/mcp` server with five tools and citations
 - Drizzle schema, official Cloudflare SDK and D1 adapter
 - Public docs site with build-time static prerendering
+- English-first UI and docs, with a Simplified Chinese switch and `/zh/docs`

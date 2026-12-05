@@ -1,7 +1,7 @@
 ---
 title: Vite+ compatibility
-description: Vite 8.4 与 Vite+ 1.8 的兼容性记录。
-section: Development
+description: Compatibility notes for Vite 8.4 and Vite+ 1.8.
+section: development
 order: 40
 ---
 
