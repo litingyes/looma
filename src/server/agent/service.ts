@@ -1,18 +1,19 @@
 import type { AgentAccessSummary, AgentScope, AgentTokenRecord } from "@/lib/types";
-import {
-  encodeSelection,
-  getCloudflareAccessToken,
-  readSelection,
-  type CloudflareSelection,
-} from "../cloudflare";
+import { encodeSelection } from "../cloudflare";
 import type { RequestContext } from "../context";
 import { ApiError } from "../errors";
+import { getOAuthStore } from "../oauth/store";
 import { getViewer, requireViewer } from "../session";
-import { buildAgentCookieHeader, filterSessionCookies, mergeSetCookies } from "./cookies";
+import { buildAgentCookieHeader, mergeSetCookies } from "./cookies";
+import {
+  AGENT_REVOKED_TTL_SECONDS,
+  createAgentTokenRecord,
+  resolveAgentSession,
+  revokeAgentTokenRecord,
+} from "./record";
 import {
   bearerToken,
   constantTimeEqual,
-  generateAgentToken,
   hashToken,
   parseAgentToken,
   sealString,
@@ -24,14 +25,12 @@ import {
   AGENT_SCOPE_READ,
   toAgentTokenRecord,
   type AgentIdentity,
-  type AgentSelection,
   type CreateAgentTokenInput,
   type StoredAgentToken,
 } from "./types";
 
 const MAX_TOKEN_DAYS = 30;
 const LAST_USED_THROTTLE_MS = 60 * 60 * 1000;
-const REVOKED_TTL_SECONDS = 24 * 60 * 60;
 
 function isDemoMode() {
   return process.env.DEMO_MODE === "1";
@@ -70,16 +69,6 @@ function normalizeDays(days: number) {
   return days;
 }
 
-function selectionFrom(value: CloudflareSelection): AgentSelection {
-  return {
-    cloudflareAccountId: value.cloudflareAccountId,
-    accountName: value.accountName,
-    vaultId: value.vaultId,
-    databaseId: value.databaseId,
-    bucketName: value.bucketName,
-  };
-}
-
 export async function createAgentToken(
   ctx: RequestContext,
   input: CreateAgentTokenInput,
@@ -97,77 +86,17 @@ export async function createAgentToken(
   const name = normalizeName(input.name);
   const scopes = normalizeScopes(input.scopes);
   const days = normalizeDays(input.expiresInDays);
-  const demo = isDemoMode();
-
-  let selection = await readSelection(ctx);
-  if (!selection) {
-    if (!demo) {
-      throw new ApiError(
-        409,
-        "workspace_not_connected",
-        "Select a Cloudflare account before creating an agent token.",
-      );
-    }
-    selection = { cloudflareAccountId: "demo", accountName: "Demo", vaultId: "vault_default" };
-  }
-
-  const refreshedCookies: string[] = [];
-  let jar = filterSessionCookies(ctx.headers);
-
-  if (!demo) {
-    const captureContext: RequestContext = {
-      ...ctx,
-      appendSetCookie(cookie) {
-        refreshedCookies.push(cookie);
-        ctx.appendSetCookie(cookie);
-      },
-    };
-
-    try {
-      const accessToken = await getCloudflareAccessToken(captureContext);
-      if (!accessToken) {
-        throw new ApiError(
-          409,
-          "cloudflare_connection_missing",
-          "Cloudflare access token is missing. Reconnect Cloudflare first.",
-        );
-      }
-    } catch (error) {
-      if (error instanceof ApiError) throw error;
-      throw new ApiError(
-        409,
-        "cloudflare_connection_missing",
-        "Could not read the Cloudflare access token. Reconnect Cloudflare first.",
-      );
-    }
-
-    jar = mergeSetCookies(jar, refreshedCookies);
-    if (!jar) {
-      throw new ApiError(
-        409,
-        "agent_session_missing",
-        "No browser session cookies are available for the agent token.",
-      );
-    }
-  }
-
-  const now = Date.now();
-  const token = generateAgentToken();
-  const record: StoredAgentToken = {
-    v: 1,
-    id: token.id,
-    name,
-    secretHash: await hashToken(token.token),
+  const session = await resolveAgentSession(ctx);
+  const created = await createAgentTokenRecord({
     userId: viewer.id,
-    selection: selectionFrom(selection),
+    name,
     scopes,
-    createdAt: now,
-    expiresAt: now + days * 24 * 60 * 60 * 1000,
-    cookies: await sealString(jar),
-  };
+    selection: session.selection,
+    sealedCookies: session.sealedCookies,
+    expiresAt: Date.now() + days * 24 * 60 * 60 * 1000,
+  });
 
-  await store.put(record, days * 24 * 60 * 60);
-  return { token: token.token, record: toAgentTokenRecord(record) };
+  return { token: created.token, record: toAgentTokenRecord(created.record) };
 }
 
 export async function listAgentTokens(ctx: RequestContext): Promise<AgentAccessSummary> {
@@ -189,7 +118,10 @@ export async function listAgentTokens(ctx: RequestContext): Promise<AgentAccessS
   const now = Date.now();
   const records = await store.list();
   const tokens = records
-    .filter((record) => record.userId === viewer.id && !record.revokedAt && record.expiresAt > now)
+    .filter(
+      (record) =>
+        record.userId === viewer.id && !record.revokedAt && record.expiresAt > now && !record.oauth,
+    )
     .map(toAgentTokenRecord)
     .sort((left, right) => right.createdAt - left.createdAt);
 
@@ -204,12 +136,11 @@ export async function revokeAgentToken(ctx: RequestContext, tokenId: string) {
   }
 
   const record = await store.get(tokenId);
-  if (!record || record.userId !== viewer.id) {
+  if (!record || record.userId !== viewer.id || record.oauth) {
     throw new ApiError(404, "agent_token_not_found", "Agent token not found.");
   }
 
-  record.revokedAt = Date.now();
-  await store.put(record, REVOKED_TTL_SECONDS);
+  await revokeAgentTokenRecord(store, record.id, AGENT_REVOKED_TTL_SECONDS);
   return { ok: true as const };
 }
 
@@ -231,6 +162,21 @@ export async function authenticateAgent(
 
   const digest = await hashToken(rawToken);
   if (!constantTimeEqual(digest, record.secretHash)) return null;
+
+  if (record.oauth) {
+    const oauthStore = await getOAuthStore();
+    if (!oauthStore) return null;
+    const grant = await oauthStore.getGrant(record.oauth.grantId);
+    if (
+      !grant ||
+      grant.revokedAt ||
+      grant.expiresAt <= Date.now() ||
+      grant.userId !== record.userId ||
+      grant.clientId !== record.oauth.clientId
+    ) {
+      return null;
+    }
+  }
 
   const jar = await unsealString(record.cookies);
   if (jar === null) return null;
@@ -286,7 +232,24 @@ export async function persistAgentCookies(identity: AgentIdentity) {
     if (shouldTouch) current.lastUsedAt = now;
 
     await store.put(current, Math.ceil((current.expiresAt - now) / 1000));
+    await persistGrantCookies(current, shouldTouch, now);
   } catch (error) {
     console.error("Failed to persist agent token cookies", error);
   }
+}
+
+async function persistGrantCookies(current: StoredAgentToken, shouldTouch: boolean, now: number) {
+  if (!current.oauth) return;
+  const oauthStore = await getOAuthStore();
+  if (!oauthStore) return;
+
+  const grant = await oauthStore.getGrant(current.oauth.grantId);
+  if (!grant || grant.revokedAt || grant.expiresAt <= now) return;
+
+  grant.cookies = current.cookies;
+  if (shouldTouch) grant.lastUsedAt = now;
+
+  const ttl = Math.ceil((grant.expiresAt - now) / 1000);
+  if (ttl < 60) return;
+  await oauthStore.putGrant(grant, ttl);
 }

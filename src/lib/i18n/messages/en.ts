@@ -451,6 +451,46 @@ export const en = {
   "errors.createFailed": "Couldn't create the token.",
   "errors.revokeFailed": "Couldn't revoke the token.",
   "errors.copyFailed": "Copy failed. Select the text manually.",
+
+  "oauth.eyebrow": "Authorization",
+  "oauth.consent": "Consent",
+  "oauth.oauth21": "OAuth 2.1",
+  "oauth.title": "Authorize {client}",
+  "oauth.subtitle": "This client is asking to read your Looma vault through MCP.",
+  "oauth.client": "Client",
+  "oauth.redirect": "Redirect host",
+  "oauth.account": "Cloudflare account",
+  "oauth.vault": "Vault",
+  "oauth.scopes": "Requested access",
+  "oauth.scope.vaultRead":
+    "Read items, search results, context, relations, collections and blobs in this vault.",
+  "oauth.scope.offlineAccess":
+    "Stay connected: allow this client to refresh access without asking you again.",
+  "oauth.warning":
+    "The client name is self-reported. Only continue if you started this request from the app you trust.",
+  "oauth.workspaceNotReady": "Your Looma workspace is not ready yet.",
+  "oauth.openSetup": "Open setup",
+  "oauth.footer": "You can revoke this connection later in Settings → MCP OAuth.",
+  "oauth.allow": "Allow access",
+  "oauth.deny": "Deny",
+  "oauth.submitting": "Authorizing…",
+  "oauth.error": "Could not complete the authorization request.",
+  "oauth.invalidTitle": "Authorization request rejected",
+  "oauth.invalidBody":
+    "Looma did not recognize this client or its redirect URI, so it did not redirect you.",
+  "oauth.close": "Close this window and return to the client.",
+  "settings.oauthAccess": "MCP OAuth",
+  "settings.oauthDescription":
+    "Clients connected through OAuth 2.1. Access tokens are limited to the MCP endpoint and can be revoked here.",
+  "settings.oauthKvMissing":
+    "LOOMA_KV is required for MCP OAuth. Create looma-kv and add the binding.",
+  "settings.oauthEmptyTitle": "No OAuth clients yet",
+  "settings.oauthEmptyDescription":
+    "Add the MCP URL to a client that supports OAuth 2.1; it will register and ask for access.",
+  "settings.oauthCreated": "Authorized {date}",
+  "settings.oauthRevokeConfirm": "Revoke OAuth access for {name}?",
+  "settings.oauthRevoked": "OAuth access revoked.",
+  "settings.oauthRevokeFailed": "Couldn't revoke OAuth access.",
 } satisfies Record<string, MessageValue>;
 
 export type MessageKey = keyof typeof en;

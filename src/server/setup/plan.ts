@@ -164,17 +164,19 @@ function agentStoreStep(input: SetupPlanInput): SetupStep {
   if (input.agentStore.kind === "kv") {
     return step("agentStore", "ready", false, {
       resource: "looma-kv",
-      message: "Agent tokens persist in your KV namespace.",
+      message: "Agent tokens and MCP OAuth persist in your KV namespace.",
     });
   }
   if (input.agentStore.kind === "memory") {
     return step("agentStore", "ready", false, {
-      message: "Local in-memory store. Agent tokens reset when the dev server restarts.",
+      message:
+        "Local in-memory store. Agent tokens and MCP OAuth reset when the dev server restarts.",
     });
   }
   return step("agentStore", "action_required", false, {
     resource: "looma-kv",
-    message: "The LOOMA_KV binding is missing. Agent tokens are unavailable until it is added.",
+    message:
+      "The LOOMA_KV binding is missing. Agent tokens and MCP OAuth are unavailable until it is added.",
   });
 }
 

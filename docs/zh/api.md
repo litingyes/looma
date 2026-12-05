@@ -42,6 +42,10 @@ Authorization: Bearer <looma_agent_token>
 `401` 会带 `WWW-Authenticate: Bearer realm="looma"`；权限不足的 `403` 会带
 `Bearer error="insufficient_scope", scope="..."`。
 
+MCP OAuth endpoint 在 `/oauth/*` 和 `/.well-known/*`，**不属于** `/api/v1` 契约，
+不会出现在 `openapi.json`；详见 [MCP 与 Agent 访问](/zh/docs/mcp)。OAuth access token
+绑定 `/mcp`，不能用于 `/api/v1`。
+
 ## 端点
 
 | 方法 | 路径 | 用途 |

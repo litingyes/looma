@@ -70,6 +70,17 @@ export interface AgentAccessSummary {
   error?: string;
 }
 
+export type OAuthGrantScope = "vault:read" | "offline_access";
+
+export interface OAuthGrantSummary {
+  id: string;
+  clientId: string;
+  clientName?: string;
+  scopes: OAuthGrantScope[];
+  createdAt: number;
+  lastUsedAt?: number;
+}
+
 export interface ItemRelation {
   id: string;
   title: string;

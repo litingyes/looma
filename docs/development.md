@@ -27,6 +27,7 @@ src/
 │   ├── api/              Hono /api/v1 and OpenAPI
 │   ├── db/               Drizzle schema, D1 adapter, collection/tag helpers
 │   ├── export/           store-only ZIP writer and vault archive builder
+│   ├── oauth/            MCP OAuth 2.1 authorization server
 │   ├── services/         shared business logic
 │   └── functions.ts      server functions for SSR loaders
 └── server.ts             custom server entry
@@ -45,6 +46,9 @@ src/
   them without a reviewed `migrations/000N_*.sql` change.
 - `ensureCollection` is the only path that creates the default Inbox collection;
   never hard-code `col_inbox`.
+- MCP OAuth stores clients/codes/grants/refresh records in `LOOMA_KV`; do not add
+  an auth D1 table. OAuth access tokens are Agent records with an `oauth` binding
+  and are accepted only by `/mcp`.
 - Cloudflare resources follow `looma-<role>`, the Worker is `looma`, and bindings
   follow `LOOMA_*`. Update [Cloudflare resources](/docs/cloudflare-resources)
   before adding a resource.

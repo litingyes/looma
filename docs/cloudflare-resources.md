@@ -39,11 +39,15 @@ Rules:
 
 ### Why the KV namespace is named `looma-kv`
 
-This KV currently stores only token metadata for `agent:<id>`, secret hashes and
-encrypted browser session snapshots. `agent` is a purpose, not a resource type,
-and the `agent:` key prefix already expresses it; adding `agent` to the resource
-name would duplicate that. `looma-kv` is symmetric with `looma-db` /
-`looma-blobs`, and putting other keys in this KV later needs no rename.
+This KV stores Agent token metadata for `agent:<id>`, secret hashes, encrypted
+browser session snapshots, and the MCP OAuth records (`oauth:client:<id>`,
+`oauth:code:<hash>`, `oauth:grant:<id>`, `oauth:refresh:<hash>` and rate-limit
+counters). `agent` and `oauth` are purposes, not resource types; the key prefixes
+already express them. `looma-kv` is symmetric with `looma-db` / `looma-blobs`, and
+putting other keys in this KV later needs no rename.
+
+MCP OAuth requires this binding. Without it, OAuth endpoints return
+`503 temporarily_unavailable`; the Agent token path is unaffected.
 
 `KvAgentTokenStore`, the `agent:` key prefix and the `looma_agent_` token prefix
 in the code stay unchanged; they express purpose, not Cloudflare resource names.

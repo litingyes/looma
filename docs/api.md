@@ -45,6 +45,11 @@ Authorization: Bearer <looma_agent_token>
 A `401` carries `WWW-Authenticate: Bearer realm="looma"`; a `403` for
 insufficient scope carries `Bearer error="insufficient_scope", scope="..."`.
 
+MCP OAuth endpoints live at `/oauth/*` and `/.well-known/*`. They are **not** part
+of the `/api/v1` contract and do not appear in `openapi.json`; see
+[MCP and agent access](/docs/mcp). OAuth access tokens are audience-bound to
+`/mcp` and cannot be used on `/api/v1`.
+
 ## Endpoints
 
 | Method | Path | Purpose |

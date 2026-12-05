@@ -9,6 +9,12 @@ export interface AgentSelection {
   bucketName?: string;
 }
 
+export interface OAuthTokenBinding {
+  clientId: string;
+  grantId: string;
+  audience: string;
+}
+
 export interface StoredAgentToken {
   v: 1;
   id: string;
@@ -22,6 +28,8 @@ export interface StoredAgentToken {
   lastUsedAt?: number;
   revokedAt?: number;
   cookies: string;
+  /** Present when this record is an MCP OAuth access token. */
+  oauth?: OAuthTokenBinding;
 }
 
 export interface AgentIdentity {

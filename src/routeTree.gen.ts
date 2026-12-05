@@ -19,6 +19,7 @@ import { Route as AppSearchRouteImport } from './routes/_app.search'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as DocsIndexRouteImport } from './routes/docs.index'
 import { Route as DocsSlugRouteImport } from './routes/docs.$slug'
+import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as SetupCloudflareRouteImport } from './routes/setup.cloudflare'
 import { Route as ZhDocsRouteImport } from './routes/zh.docs'
 import { Route as AppItemsItemIdRouteImport } from './routes/_app.items.$itemId'
@@ -75,6 +76,11 @@ const DocsSlugRoute = DocsSlugRouteImport.update({
   path: '/$slug',
   getParentRoute: () => DocsRoute,
 } as any)
+const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
+  id: '/oauth/authorize',
+  path: '/oauth/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SetupCloudflareRoute = SetupCloudflareRouteImport.update({
   id: '/setup/cloudflare',
   path: '/setup/cloudflare',
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
   '/zh/docs': typeof ZhDocsRouteWithChildren
   '/docs/': typeof DocsIndexRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/search': typeof AppSearchRoute
   '/settings': typeof AppSettingsRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
   '/docs': typeof DocsIndexRoute
   '/items/$itemId': typeof AppItemsItemIdRoute
@@ -149,6 +157,7 @@ export interface FileRoutesById {
   '/_app/search': typeof AppSearchRoute
   '/_app/settings': typeof AppSettingsRoute
   '/docs/$slug': typeof DocsSlugRoute
+  '/oauth/authorize': typeof OauthAuthorizeRoute
   '/setup/cloudflare': typeof SetupCloudflareRoute
   '/zh/docs': typeof ZhDocsRouteWithChildren
   '/docs/': typeof DocsIndexRoute
@@ -168,6 +177,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/docs/$slug'
+    | '/oauth/authorize'
     | '/setup/cloudflare'
     | '/zh/docs'
     | '/docs/'
@@ -184,6 +194,7 @@ export interface FileRouteTypes {
     | '/search'
     | '/settings'
     | '/docs/$slug'
+    | '/oauth/authorize'
     | '/setup/cloudflare'
     | '/docs'
     | '/items/$itemId'
@@ -201,6 +212,7 @@ export interface FileRouteTypes {
     | '/_app/search'
     | '/_app/settings'
     | '/docs/$slug'
+    | '/oauth/authorize'
     | '/setup/cloudflare'
     | '/zh/docs'
     | '/docs/'
@@ -215,6 +227,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   DocsRoute: typeof DocsRouteWithChildren
   LoginRoute: typeof LoginRoute
+  OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   SetupCloudflareRoute: typeof SetupCloudflareRoute
   ZhDocsRoute: typeof ZhDocsRouteWithChildren
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -291,6 +304,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/docs/$slug'
       preLoaderRoute: typeof DocsSlugRouteImport
       parentRoute: typeof DocsRoute
+    }
+    '/oauth/authorize': {
+      id: '/oauth/authorize'
+      path: '/oauth/authorize'
+      fullPath: '/oauth/authorize'
+      preLoaderRoute: typeof OauthAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/setup/cloudflare': {
       id: '/setup/cloudflare'
@@ -385,6 +405,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   DocsRoute: DocsRouteWithChildren,
   LoginRoute: LoginRoute,
+  OauthAuthorizeRoute: OauthAuthorizeRoute,
   SetupCloudflareRoute: SetupCloudflareRoute,
   ZhDocsRoute: ZhDocsRouteWithChildren,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

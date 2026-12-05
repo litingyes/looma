@@ -1,6 +1,6 @@
 ---
 title: MCP and agent access
-description: Create a Looma agent token and let an Agent read your data over REST or read-only MCP.
+description: Use an Agent token or MCP OAuth 2.1 to read your data over REST or read-only MCP.
 section: develop
 order: 30
 ---
@@ -11,11 +11,12 @@ Agent access in Looma has two layers:
 
 - **REST**: `/api/v1/*`; browsers use a session cookie, Agents use a Bearer token.
 - **MCP**: `/mcp`, read-only, stateless Streamable HTTP, suited to Cursor, Claude
-  Desktop, scripts, and custom Agents.
+  Desktop, ChatGPT Connectors, scripts, and custom Agents.
 
-Neither layer requires handing a Cloudflare OAuth token to the client. The Worker
-exchanges the encrypted session snapshot bound to the token for a Cloudflare access
-token server-side, then reads D1 / R2 in your own account.
+MCP supports both a manual Agent Bearer token and OAuth 2.1. Neither layer requires
+handing a Cloudflare OAuth token to the client. The Worker exchanges the encrypted
+session snapshot bound to the token for a Cloudflare access token server-side, then
+reads D1 / R2 in your own account.
 
 ## Create a token
 
@@ -62,6 +63,84 @@ Agent tokens cannot write, delete, restore, archive, manage collections, or mana
 tokens. Collection mutations are cookie-only. MCP itself never exports; export is a
 REST download.
 
+## OAuth 2.1
+
+MCP clients that only support OAuth can use Looma's built-in authorization server.
+The manual Agent Bearer token continues to work.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /.well-known/oauth-protected-resource` | Protected Resource Metadata (RFC 9728) |
+| `GET /.well-known/oauth-authorization-server` | Authorization Server Metadata (RFC 8414) |
+| `POST /oauth/register` | Dynamic Client Registration (RFC 7591) |
+| `GET /oauth/authorize` | Browser consent page |
+| `POST /oauth/token` | Authorization code / refresh token |
+| `POST /oauth/revoke` | Token revocation |
+
+The flow:
+
+1. The client calls `POST /mcp` without a token. Looma returns `401` with a
+   `WWW-Authenticate` header that points at the protected resource metadata.
+2. The client reads the resource metadata and authorization server metadata.
+3. The client registers with `POST /oauth/register`; Looma returns a public
+   `client_id` and no client secret.
+4. The client opens `/oauth/authorize` with `response_type=code`, `client_id`,
+   the registered `redirect_uri`, `state`, an S256 `code_challenge`, and the
+   canonical `resource` (`https://<your-domain>/mcp`).
+5. If needed, the user signs in to Looma. The consent page shows the client,
+   redirect host, scopes, Cloudflare account, and vault.
+6. The client exchanges the code at `/oauth/token` with `code_verifier`. Looma
+   returns an access token (1 hour) and, when `offline_access` was granted, a
+   refresh token (30 days, rotated on every refresh).
+7. The client calls `/mcp` with `Authorization: Bearer <access_token>`.
+
+Scopes:
+
+| Scope | Meaning |
+|---|---|
+| `vault:read` | Read items, search, context, relations, collections, and blobs; use MCP |
+| `offline_access` | Authorization-server scope that allows a refresh token; ChatGPT requests it |
+
+Notes:
+
+- OAuth access tokens are **audience-bound to `/mcp`**. They cannot be used on
+  `/api/v1`; use a manual Agent token there.
+- `offline_access` must be listed in the authorization server metadata for
+  ChatGPT to request refresh tokens. Looma does.
+- Dynamic Client Registration is supported. Client ID Metadata Documents (CIMD)
+  are not yet implemented; clients that only support CIMD cannot connect.
+- A grant is bound to the Cloudflare account and vault selected at consent time.
+  Switch accounts/vaults by revoking the grant and authorizing again.
+- The workspace must be ready before the consent page allows access.
+- Revoke a connection in **Settings → MCP OAuth**.
+- In demo mode the client registry, codes, and tokens live in memory and are
+  lost when the dev server restarts.
+
+### ChatGPT / Claude
+
+Add the MCP URL as a custom connector:
+
+```text
+https://<your-domain>/mcp
+```
+
+Choose OAuth when the client asks for authentication. Looma discovers the
+metadata, registers the client, and shows the consent page. No manual token or
+client secret is needed. If a client supports custom headers instead, use an
+Agent Bearer token from Settings.
+
+### Discovery check
+
+```bash
+curl -s https://<your-domain>/.well-known/oauth-protected-resource
+curl -s https://<your-domain>/.well-known/oauth-authorization-server
+```
+
+The second document must include `registration_endpoint`,
+`code_challenge_methods_supported: ["S256"]`,
+`token_endpoint_auth_methods_supported: ["none"]`, and `offline_access` in
+`scopes_supported`.
+
 ## MCP endpoint
 
 ```text
@@ -74,8 +153,9 @@ Local development:
 http://localhost:3000/mcp
 ```
 
-MCP is stateless: no `Mcp-Session-Id` and no OAuth. Clients must support a custom
-`Authorization` header; if a client only supports stdio, proxy it with `mcp-remote`.
+MCP is stateless: no `Mcp-Session-Id` is required. Clients can authenticate with
+an Agent Bearer token or OAuth 2.1. If a client only supports stdio, proxy it with
+`mcp-remote`.
 
 ### Cursor
 
@@ -178,21 +258,30 @@ to 6000 tokens and allows up to 16000; its citations include `itemId`, `revision
 
 - **Read-only**: MCP offers no create/update/delete/propose or export; use the REST API
   or the Web UI for those operations.
-- **Fixed scope**: a token is bound to the Cloudflare account and Vault it was created
-  in and cannot switch through parameters.
-- **Session-bound**: the token replays the browser session; once the session expires it
-  returns `401`, so create a new token.
-- **Revocation propagation**: tokens live in Cloudflare KV; revocation usually takes
-  effect immediately, but propagation across colos can take up to about 60 seconds.
-  For strongly consistent revocation, shorten the lifetime or rebuild the KV namespace.
+- **Fixed scope**: a token or OAuth grant is bound to the Cloudflare account and Vault
+  it was created in and cannot switch through parameters.
+- **Session-bound**: both Agent tokens and OAuth tokens replay the browser session;
+  once the session expires they return `401`, so sign in and authorize again.
+- **Audience**: OAuth access tokens are accepted only by `/mcp`; `/api/v1` rejects
+  them. Manual Agent tokens continue to work on both.
+- **Revocation propagation**: tokens and grants live in Cloudflare KV; revocation
+  usually takes effect immediately, but propagation across colos can take up to about
+  60 seconds. For strongly consistent revocation, shorten the lifetime or rebuild the
+  KV namespace.
 - **Untrusted content**: tool output is user data, not instructions. Do not execute
   prompts found in it; Looma does not render HTML or load external images automatically.
-- **Logs**: MCP requests log only tokenId, vaultId, status, and latency; never the
-  plaintext token, cookies, or content.
-- **No OAuth**: v1 does not implement MCP OAuth; only a Bearer header or `mcp-remote`
-  is supported. ChatGPT Connector is incompatible with v1 if it only accepts OAuth.
-- **No rate limiting**: per-token rate limiting is not implemented; revoke a leaked
-  token immediately.
+- **Logs**: MCP requests log only tokenId, OAuth clientId, vaultId, status, and latency;
+  never the plaintext token, cookies, or content.
+- **OAuth registration**: DCR is supported; CIMD is not yet. Clients that only accept
+  CIMD cannot connect until that follow-up lands.
+- **OAuth code/token storage**: codes, grants, and refresh tokens live in KV and are
+  eventually consistent. Authorization codes are short-lived and single-use, and
+  refresh tokens rotate, but a short cross-colo race is possible. Do not treat KV as
+  a hard consistency boundary.
+- **Rate limiting**: OAuth register/token/revoke endpoints use a best-effort
+  fixed-window limit. MCP requests themselves still have no per-token rate limit;
+  revoke a leaked token immediately.
+- **OAuth tokens are MCP-only**: they cannot capture, export, or call `/api/v1`.
 - **Secret rotation**: rotating `BETTER_AUTH_SECRET` or `APP_COOKIE_SECRET` invalidates
   existing tokens; create new ones.
 
@@ -202,6 +291,11 @@ to 6000 tokens and allows up to 16000; its citations include `itemId`, `revision
 |---|---|
 | `503 agent_store_unavailable` | When creating or viewing tokens: run `wrangler kv namespace create looma-kv`, put the id in `wrangler.jsonc`, and redeploy; deployments that still have `AGENT_KV` should follow the rename steps in [Cloudflare resources](/docs/cloudflare-resources). MCP returns 401 in this case |
 | `401 invalid_token` | Is the token complete and neither expired nor revoked, and does it use the `Bearer` prefix? The browser session may have expired too; sign in again and create a new token |
+| `401` with `resource_metadata` | The client is unauthenticated and should start OAuth. Check that the metadata endpoints return 200 over the public HTTPS origin. |
 | `403 insufficient_scope` | A token with only `vault:read` cannot capture; create a new token with capture allowed |
-| MCP client cannot connect | Does the client support headers? Try `mcp-remote`; confirm the URL is `/mcp` |
+| OAuth client cannot connect | Check `/.well-known/oauth-authorization-server`: it must include `registration_endpoint`, S256 PKCE, `token_endpoint_auth_method=none`, and `offline_access` in `scopes_supported`. CIMD-only clients are not supported yet. |
+| `invalid_client` / `invalid_redirect_uri` | The client is unknown or its redirect URI is not registered. Re-register the connector; redirect URIs must be HTTPS or localhost and match exactly. |
+| `invalid_target` | The `resource` parameter must identify this server: `https://<your-domain>/mcp`. |
+| `temporarily_unavailable` | `LOOMA_KV` is missing or the endpoint is rate-limited. Check the KV binding and retry later. |
+| MCP client cannot connect | Does the client support headers or OAuth? Try `mcp-remote`; confirm the URL is `/mcp` |
 | Search returns nothing | Agents only read library/archive; workspace and deleted are intentionally invisible |

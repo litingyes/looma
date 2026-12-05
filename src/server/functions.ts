@@ -8,6 +8,7 @@ import type {
   InboxJob,
   ItemDetail,
   ItemSummary,
+  OAuthGrantSummary,
   VaultStats,
   Viewer,
 } from "@/lib/types";
@@ -27,8 +28,10 @@ import {
   searchItems as searchItemsService,
 } from "./services/items";
 import { listCollections as listCollectionsService } from "./services/collections";
-import { getViewer as getViewerService } from "./session";
+import { getViewer as getViewerService, requireViewer } from "./session";
 import { getWorkspaceStatus as getWorkspaceStatusService } from "./workspace";
+import { approveAuthorizeRequest, getAuthorizeViewForParams } from "./oauth/authorize";
+import { listOAuthGrants, revokeOAuthGrant as revokeOAuthGrantService } from "./oauth/tokens";
 
 async function withUiAuth<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -107,4 +110,37 @@ export const revokeAgentToken = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true }> => {
     assertSameOrigin();
     return withUiAuth(() => revokeAgentTokenService(serverRequestContext(), data.tokenId));
+  });
+
+export const getOAuthAuthorizeRequest = createServerFn({ method: "GET" })
+  .validator((data: Record<string, unknown>) => data)
+  .handler(async ({ data }) => getAuthorizeViewForParams(serverRequestContext(), data));
+
+export const approveOAuthRequest = createServerFn({ method: "POST" })
+  .validator((data: { params: Record<string, unknown>; decision: "allow" | "deny" }) => data)
+  .handler(async ({ data }): Promise<{ redirectUrl: string }> => {
+    assertSameOrigin();
+    return approveAuthorizeRequest(serverRequestContext(), data.params, data.decision);
+  });
+
+export const getOAuthGrants = createServerFn({ method: "GET" }).handler(
+  async (): Promise<OAuthGrantSummary[]> =>
+    withUiAuth(async () => {
+      const viewer = await requireViewer(serverRequestContext());
+      return listOAuthGrants(viewer.id);
+    }),
+);
+
+export const revokeOAuthGrant = createServerFn({ method: "POST" })
+  .validator((data: { grantId: string }) => data)
+  .handler(async ({ data }): Promise<{ ok: true }> => {
+    assertSameOrigin();
+    return withUiAuth(async () => {
+      const viewer = await requireViewer(serverRequestContext());
+      const revoked = await revokeOAuthGrantService(data.grantId, viewer.id);
+      if (!revoked) {
+        throw new ApiError(404, "oauth_grant_not_found", "OAuth grant not found.");
+      }
+      return { ok: true as const };
+    });
   });

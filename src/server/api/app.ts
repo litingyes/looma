@@ -4,6 +4,7 @@ import { authenticateAgent, persistAgentCookies } from "../agent/service";
 import { apiErrorBody } from "../http";
 import { getViewer } from "../session";
 import { createLoomaMcpServer } from "../mcp/server";
+import { mcpResource, resourceMetadataUrl } from "../oauth/metadata";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { honoRequestContext } from "./context";
 import { buildOpenApiDocument } from "./openapi";
@@ -17,6 +18,29 @@ function agentViewer(identity: NonNullable<ApiEnv["Variables"]["agent"]>): Viewe
     email: "",
     demo: false,
   };
+}
+
+function mcpChallenge(error?: string) {
+  const parts = ['Bearer realm="looma"'];
+  if (error) parts.push(`error="${error}"`);
+  parts.push(`resource_metadata="${resourceMetadataUrl()}"`);
+  parts.push('scope="vault:read"');
+  return parts.join(", ");
+}
+
+function mcpScopeChallenge() {
+  return `Bearer error="insufficient_scope", scope="vault:read", resource_metadata="${resourceMetadataUrl()}"`;
+}
+
+function applyMcpCors(headers: Headers) {
+  headers.set("access-control-allow-origin", "*");
+  headers.set("access-control-allow-methods", "POST, OPTIONS");
+  headers.set(
+    "access-control-allow-headers",
+    "authorization, content-type, mcp-protocol-version, mcp-session-id",
+  );
+  headers.set("access-control-expose-headers", "WWW-Authenticate, Mcp-Session-Id");
+  headers.set("access-control-max-age", "600");
 }
 
 function requiredAgentScope(method: string, path: string): AgentScope | null {
@@ -85,6 +109,19 @@ apiApp.use("/api/v1/*", async (c, next) => {
       );
     }
 
+    if (agent.record.oauth) {
+      return c.json(
+        {
+          error: {
+            code: "invalid_token",
+            message: "OAuth tokens are scoped to /mcp.",
+          },
+        },
+        401,
+        { "www-authenticate": 'Bearer error="invalid_token"' },
+      );
+    }
+
     const scope = requiredAgentScope(c.req.method, c.req.path);
     if (!scope) {
       return c.json(
@@ -134,30 +171,61 @@ apiApp.use("/api/v1/*", async (c, next) => {
   await next();
 });
 
+apiApp.options("/mcp", (_c) => {
+  const headers = new Headers();
+  applyMcpCors(headers);
+  return new Response(null, { status: 204, headers });
+});
+
 apiApp.post("/mcp", async (c) => {
-  const identity = await authenticateAgent(c.req.header("authorization"));
+  const authorization = c.req.header("authorization");
+  const identity = await authenticateAgent(authorization);
   if (!identity) {
-    return c.json(
-      {
+    const headers = new Headers({
+      "www-authenticate": mcpChallenge(authorization ? "invalid_token" : undefined),
+    });
+    applyMcpCors(headers);
+    return new Response(
+      JSON.stringify({
         jsonrpc: "2.0",
         id: null,
         error: { code: -32001, message: "Unauthorized" },
+      }),
+      {
+        status: 401,
+        headers: { ...Object.fromEntries(headers), "content-type": "application/json" },
       },
-      401,
-      { "www-authenticate": 'Bearer realm="looma"' },
+    );
+  }
+
+  if (identity.record.oauth && identity.record.oauth.audience !== mcpResource()) {
+    const headers = new Headers({ "www-authenticate": mcpChallenge("invalid_token") });
+    applyMcpCors(headers);
+    return new Response(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32001, message: "Token audience does not match this server." },
+      }),
+      {
+        status: 401,
+        headers: { ...Object.fromEntries(headers), "content-type": "application/json" },
+      },
     );
   }
 
   if (!identity.record.scopes.includes("vault:read")) {
-    return c.json(
-      {
+    const headers = new Headers({ "www-authenticate": mcpScopeChallenge() });
+    applyMcpCors(headers);
+    return new Response(
+      JSON.stringify({
         jsonrpc: "2.0",
         id: null,
         error: { code: -32001, message: "Missing vault:read scope" },
-      },
-      403,
+      }),
       {
-        "www-authenticate": 'Bearer error="insufficient_scope", scope="vault:read"',
+        status: 403,
+        headers: { ...Object.fromEntries(headers), "content-type": "application/json" },
       },
     );
   }
@@ -172,36 +240,50 @@ apiApp.post("/mcp", async (c) => {
   const startedAt = Date.now();
   try {
     const response = await transport.handleRequest(c.req.raw);
+    const headers = new Headers(response.headers);
+    applyMcpCors(headers);
     console.log(
       JSON.stringify({
         event: "mcp.request",
         tokenId: identity.record.id,
+        oauthClientId: identity.record.oauth?.clientId,
         vaultId: identity.record.selection.vaultId,
         status: response.status,
         durationMs: Date.now() - startedAt,
       }),
     );
-    return response;
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   } catch (error) {
     console.error("MCP request failed", error);
-    return c.json(
-      {
+    const headers = new Headers();
+    applyMcpCors(headers);
+    headers.set("content-type", "application/json");
+    return new Response(
+      JSON.stringify({
         jsonrpc: "2.0",
         id: null,
         error: { code: -32603, message: "Internal MCP error" },
-      },
-      500,
+      }),
+      { status: 500, headers },
     );
   } finally {
     await persistAgentCookies(identity);
   }
 });
 
-apiApp.get("/mcp", (c) =>
-  c.json({ error: { code: "method_not_allowed", message: "Use POST /mcp." } }, 405, {
-    allow: "POST",
-  }),
-);
+apiApp.get("/mcp", (_c) => {
+  const headers = new Headers({ allow: "POST, OPTIONS" });
+  applyMcpCors(headers);
+  headers.set("content-type", "application/json");
+  return new Response(
+    JSON.stringify({ error: { code: "method_not_allowed", message: "Use POST /mcp." } }),
+    { status: 405, headers },
+  );
+});
 
 registerApiRoutes(apiApp);
 

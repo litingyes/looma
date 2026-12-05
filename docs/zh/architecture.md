@@ -166,23 +166,38 @@ Settings（浏览器会话）
        ├─ 过滤并 seal better-auth.session_* / account_data cookie
        └─ LOOMA_KV.put(`agent:<id>`, record, 30d)
 
-Agent（Bearer）
+Agent（Bearer）或 MCP OAuth 客户端
   ├─ POST /mcp 或 GET /api/v1/*
   ├─ LOOMA_KV.get → 校验 secret hash / expiry / revoked
+  ├─ OAuth：加载 grant，校验 audience 为 `/mcp`
   ├─ 解封 cookie jar + 注入 looma_cf(selection)
   ├─ 复用 getViewer / getWorkspace / getDataPlane
   ├─ scope + zone 策略（library / archive）
-  └─ 把刷新后的 Set-Cookie 合并回 KV
+  └─ 把刷新后的 Set-Cookie 合并回 KV 和 grant
+
+MCP OAuth
+  ├─ GET /.well-known/oauth-protected-resource
+  ├─ GET /.well-known/oauth-authorization-server
+  ├─ POST /oauth/register（DCR；public client，无 secret）
+  ├─ GET /oauth/authorize（浏览器会话 + 授权页）
+  ├─ POST /oauth/token（PKCE S256；access + 轮换 refresh）
+  ├─ POST /oauth/revoke
+  └─ POST /mcp（用签发的 Bearer token）
 ```
 
-- `LOOMA_KV`（namespace `looma-kv`）只存 token 元数据、secret hash 和加密的浏览器会话快照；不存用户内容。
-- token 是 opaque 字符串 `looma_agent_<id>_<secret>`，服务端只存 hash；明文只显示一次。
-- token 绑定创建时的 Cloudflare account 和 Vault；Agent 不能通过参数切换。
+- `LOOMA_KV`（namespace `looma-kv`）存 token 元数据、secret hash、加密的浏览器会话快照，
+  以及 OAuth client/code/grant/refresh 记录；不存用户内容。
+- Agent token 是 opaque 字符串 `looma_agent_<id>_<secret>`，服务端只存 hash；明文只显示一次。
+- OAuth access token 复用同一种 opaque Agent record，并附加 `oauth` 绑定
+  （`clientId`、`grantId`、`audience`）；只被 `/mcp` 接受。
+- token 或 grant 绑定创建时的 Cloudflare account 和 Vault；不能通过参数切换。
 - REST 的 Bearer 开放 `vault:read` 与可选的 `capture:create`、`export:create`；
-  MCP 永远只读。
-- 本地 `pnpm dev` 没有 Cloudflare Vite Plugin，使用内存 token store；生产走
+  MCP 永远只读。OAuth scope 是 `vault:read` 加 AS 级的 `offline_access`。
+- OAuth 只支持 DCR；CIMD 是后续项。授权码 5 分钟、一次性；access token 1 小时；
+  refresh token 30 天并轮换。
+- 本地 `pnpm dev` 没有 Cloudflare Vite Plugin，使用内存 store；生产走
   `cloudflare:workers` 的 `LOOMA_KV` binding。
-- 撤销写 `revokedAt` 墓碑；KV 最终一致，跨 colo 传播最多约 60 秒。
+- 撤销写 `revokedAt` 墓碑到 token 或 grant；KV 最终一致，跨 colo 传播最多约 60 秒。
 
 ## 认证
 

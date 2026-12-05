@@ -2,14 +2,19 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowRight, Cloud, Database, KeyRound, ShieldCheck } from "lucide-react";
 import { getAuthStatus, getViewer } from "@/server/functions";
 import { signInWithCloudflare } from "@/lib/auth-client";
+import { safeRedirectPath } from "@/lib/redirect";
 import { Button } from "@/components/ui/button";
 import { LocaleToggle } from "@/components/locale-toggle";
 import { useI18n } from "@/lib/i18n/react";
 
 export const Route = createFileRoute("/login")({
-  beforeLoad: async () => {
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
+    const redirect = safeRedirectPath(search.redirect, "");
+    return redirect ? { redirect } : {};
+  },
+  beforeLoad: async ({ search }) => {
     const viewer = await getViewer();
-    if (viewer) throw redirect({ to: "/inbox" });
+    if (viewer) throw redirect({ href: search.redirect || "/inbox" });
   },
   loader: () => getAuthStatus(),
   component: LoginPage,
@@ -17,6 +22,7 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const authStatus = Route.useLoaderData();
+  const { redirect: redirectTo } = Route.useSearch();
   const { t, locale } = useI18n();
   const docsHref = locale === "zh-CN" ? "/zh/docs" : "/docs";
 
@@ -91,7 +97,7 @@ function LoginPage() {
 
           <Button
             className="mt-7 h-10 w-full justify-between rounded-md px-4 text-[13px]"
-            onClick={() => void signInWithCloudflare()}
+            onClick={() => void signInWithCloudflare(redirectTo || "/setup/cloudflare")}
           >
             <span className="flex items-center gap-2">
               <Cloud className="size-4" />
@@ -107,12 +113,12 @@ function LoginPage() {
           </div>
 
           {authStatus.demoMode ? (
-            <Link
-              to="/inbox"
+            <a
+              href={redirectTo || "/inbox"}
               className="mt-4 inline-flex h-10 w-full items-center justify-center rounded-md border border-border bg-background text-[13px] font-medium transition-colors hover:bg-muted"
             >
               {t("login.demo")}
-            </Link>
+            </a>
           ) : (
             <div className="mt-4 rounded-md border border-dashed p-3 text-[11px] leading-5 text-muted-foreground">
               {t("login.demoDisabledPrefix")}

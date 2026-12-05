@@ -66,7 +66,9 @@ Browser
 src/server.ts (custom server entry)
 ├── /api/v1/*              Hono + OpenAPI
 ├── /api/openapi.json      OpenAPI 3.1
-├── /mcp                   Read-only Streamable HTTP
+├── /oauth/*               MCP OAuth 2.1 (metadata, DCR, token, revoke)
+├── /.well-known/*         OAuth discovery
+├── /mcp                   Read-only Streamable HTTP (Bearer or OAuth)
 └── everything else        TanStack Start SSR
                               │
                               ▼
@@ -179,8 +181,8 @@ Existing deployments created before the rename should follow
 [Cloudflare resources](/docs/cloudflare-resources) once to rename the KV title.
 
 `wrangler.jsonc` points `main` at the custom server entry `src/server.ts`, which
-routes `/api/v1` and `/mcp` before falling back to SSR; Vite builds it into the
-Worker. `pnpm deploy` runs `pnpm build` first, so always deploy through it.
+routes `/api/v1`, `/oauth/*`, `/.well-known/*` and `/mcp` before falling back to
+SSR; Vite builds it into the Worker. `pnpm deploy` runs `pnpm build` first, so always deploy through it.
 
 ## Current slice
 
@@ -194,6 +196,7 @@ Worker. `pnpm deploy` runs `pnpm build` first, so always deploy through it.
 - Item Markdown export and a 25MB vault ZIP with manifest, JSONL data, blobs and checksums
 - Bearer agent tokens with `vault:read` / optional `capture:create` / `export:create`
 - Read-only `/mcp` server with five tools and citations
+- MCP OAuth 2.1: DCR, PKCE S256, `offline_access` refresh, revocation and consent
 - Drizzle schema, official Cloudflare SDK and D1 adapter
 - Public docs site with build-time static prerendering
 - English-first UI and docs, with a Simplified Chinese switch and `/zh/docs`

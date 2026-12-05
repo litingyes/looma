@@ -185,27 +185,43 @@ Settings (browser session)
        ├─ filter and seal better-auth.session_* / account_data cookies
        └─ LOOMA_KV.put(`agent:<id>`, record, 30d)
 
-Agent (Bearer)
+Agent (Bearer) or MCP OAuth client
   ├─ POST /mcp or GET /api/v1/*
   ├─ LOOMA_KV.get → verify secret hash / expiry / revoked
+  ├─ OAuth: load the grant, enforce audience `/mcp`
   ├─ unseal the cookie jar + inject looma_cf(selection)
   ├─ reuse getViewer / getWorkspace / getDataPlane
   ├─ scope + zone policy (library / archive)
-  └─ merge the refreshed Set-Cookie back into KV
+  └─ merge the refreshed Set-Cookie back into KV and the grant
+
+MCP OAuth
+  ├─ GET /.well-known/oauth-protected-resource
+  ├─ GET /.well-known/oauth-authorization-server
+  ├─ POST /oauth/register (DCR; public client, no secret)
+  ├─ GET /oauth/authorize (browser session + consent)
+  ├─ POST /oauth/token (PKCE S256; access + rotated refresh)
+  ├─ POST /oauth/revoke
+  └─ POST /mcp with the issued Bearer token
 ```
 
-- `LOOMA_KV` (namespace `looma-kv`) stores only token metadata, the secret hash,
-  and an encrypted browser session snapshot; it does not store user content.
-- A token is an opaque string `looma_agent_<id>_<secret>`; the server stores only
-  the hash, and the plaintext is shown once.
-- A token is bound to the Cloudflare account and Vault it was created with; an
-  Agent cannot switch them through parameters.
+- `LOOMA_KV` (namespace `looma-kv`) stores token metadata, secret hashes, an
+  encrypted browser session snapshot, and the OAuth client/code/grant/refresh
+  records; it does not store user content.
+- An Agent token is an opaque string `looma_agent_<id>_<secret>`; the server stores
+  only the hash, and the plaintext is shown once.
+- An OAuth access token reuses the same opaque Agent record and adds an `oauth`
+  binding (`clientId`, `grantId`, `audience`); it is accepted only by `/mcp`.
+- A token or grant is bound to the Cloudflare account and Vault it was created
+  with; neither can switch them through parameters.
 - REST Bearer tokens expose `vault:read` plus optional `capture:create` and
-  `export:create`; MCP is always read-only.
-- Local `pnpm dev` has no Cloudflare Vite Plugin, so it uses an in-memory token
-  store; production uses the `LOOMA_KV` binding from `cloudflare:workers`.
-- Revocation writes a `revokedAt` tombstone; KV is eventually consistent, so
-  cross-colo propagation takes up to about 60 seconds.
+  `export:create`; MCP is always read-only. OAuth scopes are `vault:read` plus the
+  AS-level `offline_access`.
+- OAuth uses DCR only; CIMD is a follow-up. Authorization codes are 5 minutes and
+  single-use; access tokens are 1 hour; refresh tokens are 30 days and rotate.
+- Local `pnpm dev` has no Cloudflare Vite Plugin, so it uses in-memory stores;
+  production uses the `LOOMA_KV` binding from `cloudflare:workers`.
+- Revocation writes a `revokedAt` tombstone to the token or grant; KV is
+  eventually consistent, so cross-colo propagation takes up to about 60 seconds.
 
 ## Auth
 

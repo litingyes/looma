@@ -35,10 +35,14 @@ Dashboard 里看到 `AGENT_KV` 和 `looma-*` 混在一起，现在不再保留�
 
 ### 为什么 KV 叫 `looma-kv`
 
-这个 KV 目前只存 `agent:<id>` 的 token 元数据、secret hash 和加密的浏览器会话快照。
-`agent` 是用途，不是资源类型，而且已经由 key 前缀 `agent:` 表达；资源名再加
-`agent` 是重复信息。`looma-kv` 与 `looma-db` / `looma-blobs` 对称，以后在这个 KV
-里放别的 key 也不需要改名。
+这个 KV 存 `agent:<id>` 的 token 元数据、secret hash、加密的浏览器会话快照，以及
+MCP OAuth 记录（`oauth:client:<id>`、`oauth:code:<hash>`、`oauth:grant:<id>`、
+`oauth:refresh:<hash>` 和限流计数）。`agent` 和 `oauth` 是用途，不是资源类型，key
+前缀已经表达；`looma-kv` 与 `looma-db` / `looma-blobs` 对称，以后在这个 KV 里放
+别的 key 也不需要改名。
+
+MCP OAuth 需要这个 binding。没有它时 OAuth endpoint 返回
+`503 temporarily_unavailable`；Agent token 路径不受影响。
 
 代码里的 `KvAgentTokenStore`、`agent:` key 前缀和 `looma_agent_` token 前缀保持
 不变；它们表达用途，不是 Cloudflare 资源名。

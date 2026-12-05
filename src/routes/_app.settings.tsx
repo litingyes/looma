@@ -14,10 +14,17 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { createAgentToken, getAgentAccess, getStats, revokeAgentToken } from "@/server/functions";
+import {
+  createAgentToken,
+  getAgentAccess,
+  getOAuthGrants,
+  getStats,
+  revokeAgentToken,
+  revokeOAuthGrant,
+} from "@/server/functions";
 import { useI18n } from "@/lib/i18n/react";
 import { downloadFile } from "@/lib/download";
-import type { AgentScope, AgentTokenRecord } from "@/lib/types";
+import type { AgentScope, AgentTokenRecord, OAuthGrantSummary } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,14 +33,18 @@ import { Separator } from "@/components/ui/separator";
 
 export const Route = createFileRoute("/_app/settings")({
   loader: async () => {
-    const [stats, agent] = await Promise.all([getStats(), getAgentAccess()]);
-    return { stats, agent };
+    const [stats, agent, oauthGrants] = await Promise.all([
+      getStats(),
+      getAgentAccess(),
+      getOAuthGrants(),
+    ]);
+    return { stats, agent, oauthGrants };
   },
   component: SettingsPage,
 });
 
 function SettingsPage() {
-  const { stats, agent } = Route.useLoaderData();
+  const { stats, agent, oauthGrants } = Route.useLoaderData();
   const { viewer } = useRouteContext({ from: "/_app" });
   const { t, relativeTime, formatNumber } = useI18n();
   const [exporting, setExporting] = useState(false);
@@ -118,6 +129,8 @@ function SettingsPage() {
 
         <AgentAccessCard agent={agent} />
       </div>
+
+      <OAuthAccessCard grants={oauthGrants} configured={agent.configured} mcpUrl={agent.mcpUrl} />
 
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <Card className="rounded-md shadow-none">
@@ -485,6 +498,125 @@ function AgentAccessCard({
               {agent.demo ? t("settings.demoTokenNote") : t("settings.liveTokenNote")}
             </p>
           </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function OAuthAccessCard({
+  grants,
+  configured,
+  mcpUrl,
+}: {
+  grants: OAuthGrantSummary[];
+  configured: boolean;
+  mcpUrl: string;
+}) {
+  const { t, relativeTime } = useI18n();
+  const router = useRouter();
+  const revokeFn = useServerFn(revokeOAuthGrant);
+  const [revoking, setRevoking] = useState<string | null>(null);
+
+  async function revoke(grant: OAuthGrantSummary) {
+    const name = grant.clientName ?? grant.clientId;
+    if (!window.confirm(t("settings.oauthRevokeConfirm", { name }))) return;
+
+    setRevoking(grant.id);
+    try {
+      await revokeFn({ data: { grantId: grant.id } });
+      toast.success(t("settings.oauthRevoked"));
+      await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("settings.oauthRevokeFailed"));
+    } finally {
+      setRevoking(null);
+    }
+  }
+
+  return (
+    <Card className="rounded-md shadow-none">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-[13px]">
+          <ShieldCheck className="size-4 text-muted-foreground" />
+          {t("settings.oauthAccess")}
+          <Badge variant="outline" className="ml-auto h-5 font-mono text-[9px] uppercase">
+            {t("oauth.oauth21")}
+          </Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="text-[12px] leading-5 text-muted-foreground">
+          {t("settings.oauthDescription")}
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/25 p-3">
+          <span className="font-mono text-[10px] text-muted-foreground">
+            {t("settings.mcpEndpoint")}
+          </span>
+          <code className="min-w-0 break-all font-mono text-[10px] text-foreground/80">
+            {mcpUrl}
+          </code>
+        </div>
+
+        {!configured ? (
+          <div className="rounded-md border border-dashed p-3 text-[11px] leading-5 text-muted-foreground">
+            {t("settings.oauthKvMissing")}
+          </div>
+        ) : grants.length === 0 ? (
+          <div className="rounded-md border border-dashed p-3">
+            <div className="flex items-center gap-2 text-[12px] font-medium">
+              <span className="size-1.5 rounded-full bg-muted-foreground/40" />
+              {t("settings.oauthEmptyTitle")}
+            </div>
+            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+              {t("settings.oauthEmptyDescription")}
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-border overflow-hidden rounded-md border">
+            {grants.map((grant) => (
+              <div key={grant.id} className="flex items-start justify-between gap-3 p-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[12px] font-medium">
+                      {grant.clientName ?? grant.clientId}
+                    </span>
+                    {grant.scopes.map((scope) => (
+                      <Badge
+                        key={scope}
+                        variant="outline"
+                        className="h-4 px-1.5 font-mono text-[8px]"
+                      >
+                        {scope}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] text-muted-foreground">
+                    {grant.clientId}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+                    <span>{t("settings.oauthCreated", { date: formatDate(grant.createdAt) })}</span>
+                    <span>
+                      {grant.lastUsedAt
+                        ? t("settings.lastUsed", { time: relativeTime(grant.lastUsedAt) })
+                        : t("settings.never")}
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 shrink-0 text-[10px] text-muted-foreground hover:text-destructive"
+                  disabled={revoking === grant.id}
+                  onClick={() => void revoke(grant)}
+                >
+                  <Trash2 className="size-3" />
+                  {revoking === grant.id ? t("common.revoking") : t("common.revoke")}
+                </Button>
+              </div>
+            ))}
+          </div>
         )}
       </CardContent>
     </Card>

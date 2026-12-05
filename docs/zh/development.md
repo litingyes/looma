@@ -27,6 +27,7 @@ src/
 │   ├── api/              Hono /api/v1 与 OpenAPI
 │   ├── db/               Drizzle schema、D1 adapter、集合/标签工具
 │   ├── export/           store-only ZIP writer 与整库归档
+│   ├── oauth/            MCP OAuth 2.1 授权服务器
 │   ├── services/         共享业务逻辑
 │   └── functions.ts      SSR loader 的 server functions
 └── server.ts             自定义 server entry
@@ -40,6 +41,8 @@ src/
 - 用户内容、revision 和 blob 只存在用户自己的 D1/R2。
 - 集合与导出复用基线表；没有审查 `migrations/000N_*.sql` 前不要新增迁移。
 - `ensureCollection` 是创建默认 Inbox 集合的唯一入口；不要硬编码 `col_inbox`。
+- MCP OAuth 的 client/code/grant/refresh 记录存在 `LOOMA_KV`；不要新增 auth D1 表。
+  OAuth access token 是带 `oauth` 绑定的 Agent record，只被 `/mcp` 接受。
 - Cloudflare 资源统一 `looma-<role>`，Worker 为 `looma`；binding 统一 `LOOMA_*`。新增资源前先更新 [Cloudflare resources](/zh/docs/cloudflare-resources)。
 
 ## 本地化

@@ -7,10 +7,10 @@ const baseURL =
 
 export const authClient = createAuthClient({ baseURL });
 
-export async function signInWithCloudflare() {
+export async function signInWithCloudflare(callbackURL = "/setup/cloudflare") {
   await authClient.signIn.social({
     provider: "cloudflare",
-    callbackURL: "/setup/cloudflare",
+    callbackURL,
   });
 }
 
